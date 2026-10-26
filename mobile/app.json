@@ -39,6 +39,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "a8440f43-d92c-4853-bb5a-d44fd3ce3338"
+      }
+    },
+    "owner": "javedancodes-team"
   }
 }
