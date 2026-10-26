@@ -1,11 +1,10 @@
 import { Image } from "expo-image";
 import * as SplashScreen from "expo-splash-screen";
 import { useState } from "react";
-import { Dimensions, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { Easing, Keyframe } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 
-const INITIAL_SCALE_FACTOR = Dimensions.get("screen").height / 90;
 const DURATION = 600;
 
 export function AnimatedSplashOverlay() {
@@ -35,8 +34,8 @@ export function AnimatedSplashOverlay() {
 
   const image = (
     <Image
-      style={styles.image}
-      source={require("@/assets/images/expo-logo.png")}
+      style={styles.splashImage}
+      source={require("@/assets/images/logo-512.png")}
     />
   );
 
@@ -68,10 +67,10 @@ export function AnimatedSplashOverlay() {
 
 const keyframe = new Keyframe({
   0: {
-    transform: [{ scale: INITIAL_SCALE_FACTOR }],
+    opacity: 0,
   },
   100: {
-    transform: [{ scale: 1 }],
+    opacity: 1,
     easing: Easing.elastic(0.7),
   },
 });
@@ -125,7 +124,7 @@ export function AnimatedIcon() {
       >
         <Image
           style={styles.image}
-          source={require("@/assets/images/expo-logo.png")}
+          source={require("@/assets/images/logo-512.png")}
         />
       </Animated.View>
     </View>
@@ -150,19 +149,23 @@ const styles = StyleSheet.create({
     zIndex: 100,
   },
   image: {
-    width: 76,
-    height: 71,
+    width: 128,
+    height: 128,
+  },
+  splashImage: {
+    width: 180,
+    height: 180,
   },
   background: {
     borderRadius: 40,
-    experimental_backgroundImage: `linear-gradient(180deg, #3C9FFE, #0274DF)`,
+    experimental_backgroundImage: `linear-gradient(180deg, #F4F9FF, #D8E9FC)`,
     width: 128,
     height: 128,
     position: "absolute",
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: "#208AEF",
+    backgroundColor: "#E6F4FE",
     alignItems: "center",
     justifyContent: "center",
     zIndex: 1000,

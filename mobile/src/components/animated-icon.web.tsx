@@ -80,7 +80,7 @@ export function AnimatedIcon() {
       >
         <Image
           style={styles.image}
-          source={require("@/assets/images/expo-logo.png")}
+          source={require("@/assets/images/logo-512.png")}
         />
       </Animated.View>
     </View>
@@ -112,8 +112,8 @@ const styles = StyleSheet.create({
   },
   image: {
     position: "absolute",
-    width: 76,
-    height: 71,
+    width: 128,
+    height: 128,
   },
   background: {
     width: 128,

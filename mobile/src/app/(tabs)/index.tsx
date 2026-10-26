@@ -40,7 +40,7 @@ export default function HomeScreen() {
             <AnimatedIcon />
 
             <ThemedText type="subtitle" style={styles.centerText}>
-              Report Assistant
+              Simulation Assistant
             </ThemedText>
 
             <ThemedText themeColor="textSecondary" style={styles.centerText}>
