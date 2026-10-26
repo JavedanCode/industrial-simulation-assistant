@@ -143,6 +143,11 @@ The build page prints a QR code and a download link; open it on the Android
 phone. The phone must be on the same Wi-Fi as the backend. If the address later
 changes, edit it in Settings rather than rebuilding.
 
+Preview builds enable cleartext HTTP (`expo-build-properties`) because the
+backend is reached over plain HTTP on the LAN. Expo Go allows that by default;
+a standalone release does not. Keep this for local demos only — a production
+build should use HTTPS.
+
 App identity: `Simulation Assistant`, package/bundle ID
 `com.soren.industrialassistant`. An iOS build needs the paid Apple Developer
 Program (ad-hoc or TestFlight); Android APKs are free to build and install.
