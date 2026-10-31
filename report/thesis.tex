@@ -1,0 +1,210 @@
+% Midterm progress report
+% T.C. Istanbul Arel University
+% Computer Engineering
+\documentclass[12pt]{report}
+
+\usepackage{arel_thesis}
+
+% Compile with XeLaTeX or LuaLaTeX so that Turkish characters render.
+\usepackage{fontspec}
+\setmainfont{lmroman10-regular.otf}[
+  BoldFont=lmroman10-bold.otf,
+  ItalicFont=lmroman10-italic.otf,
+  BoldItalicFont=lmroman10-bolditalic.otf]
+\setsansfont{lmsans10-regular.otf}[
+  BoldFont=lmsans10-bold.otf,
+  ItalicFont=lmsans10-oblique.otf]
+\setmonofont{lmmono10-regular.otf}[Scale=0.88]
+\usepackage[top=1cm, bottom=2.54cm, left=3.17cm, right=3.17cm]{geometry}
+
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{xltabular}
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{float}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.symbols,fit,backgrounds,calc,decorations.pathreplacing}
+\usepackage[ruled,vlined,linesnumbered]{algorithm2e}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{url}
+
+\captionsetup{font=small,labelfont=bf}
+\setlength{\emergencystretch}{3em}
+\renewcommand{\arraystretch}{1.18}
+\setlist[itemize]{nosep,leftmargin=*}
+\setlist[enumerate]{nosep,leftmargin=*}
+
+\lstdefinestyle{ts}{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  keywordstyle=\color{blue!55!black},
+  commentstyle=\color{green!35!black},
+  stringstyle=\color{red!45!black},
+  captionpos=b
+}
+\lstset{style=ts}
+
+\tikzset{
+  box/.style={draw, rounded corners=2pt, align=center, inner sep=4pt,
+    minimum height=8mm, font=\small},
+  smallbox/.style={draw, rounded corners=2pt, align=center, inner sep=3pt,
+    minimum height=7mm, font=\scriptsize},
+  data/.style={draw, cylinder, shape border rotate=90, aspect=0.25,
+    align=center, inner sep=3pt, minimum height=10mm, font=\small},
+  cloudbox/.style={draw, cloud, cloud puffs=11, aspect=2.2, align=center,
+    inner sep=2pt, minimum height=10mm, font=\small},
+  arrow/.style={-{Latex[length=2mm]}, thick},
+  dashedarrow/.style={-{Latex[length=2mm]}, thick, dashed},
+  boundary/.style={draw, dashed, rounded corners=4pt, inner sep=8pt}
+}
+
+%%%% Declarations %%%%
+
+\degree{Bachelor of Science}
+\department{Computer Engineering}
+\gradyear{June 2027}
+\studentname{Student Name and Surname}
+\studentid{Student ID}
+\title{Industrial Simulation Assistant: A Local-First, Report-Grounded Assistant for Arena Simulation Reports}
+\trtitle{Endüstriyel Simülasyon Asistanı: Arena Simülasyon Raporları için Yerel Öncelikli ve Rapora Dayalı Bir Asistan}
+\supervisor{Supervisor Full Name}
+
+\begin{document}
+
+\setstretch{1.5}
+\maketitle
+
+\begin{preliminary}
+
+\chapter*{Acknowledgement}
+
+The authors thank the course instructor and project supervisor for their
+guidance, and the Department of Computer Engineering at Istanbul Arel
+University for the project template and the facilities used during this work.
+The authors also acknowledge the open-source communities behind Node.js,
+Express, SQLite, Expo, React Native, Ollama, and the other tools used in the
+implementation.
+
+\chapter*{Undertaking}
+
+This is to declare that the project entitled \textit{Industrial Simulation
+Assistant: A Local-First, Report-Grounded Assistant for Arena Simulation
+Reports} is an original work done by the undersigned, in partial fulfillment of
+the requirements for the degree ``Bachelor of Science in Computer Engineering''
+at the Computer Engineering Department, Faculty of Engineering, Istanbul Arel
+University.
+
+All the analysis, design, and system development have been accomplished by the
+undersigned. Moreover, this project has not been submitted to any other college
+or university.
+
+\newpage
+
+%%%%%% ENGLISH ABSTRACT %%%%%%%
+\begin{abstract}
+Discrete-event simulation studies produce large Arena workbooks whose results
+are difficult to inspect and explain. This report presents the midterm progress
+of the Industrial Simulation Assistant, a local-first system that turns an
+uploaded Arena \texttt{.xlsx} or \texttt{.xlsm} report into deterministic
+resource, queue, entity, throughput, and bottleneck insights, stores the result
+in SQLite, and exposes a grounded chat interface through an Expo mobile app.
+The backend, report pipeline, conversation API, three interchangeable AI
+providers (deterministic mock, local Ollama, and hosted Gemini), and the Android
+preview build are implemented. The backend passes 106 automated tests across 18
+files, and the mobile project passes 16 tests, TypeScript checks, linting, and
+all Expo Doctor checks. Example reports show that the system identifies the
+expected bottleneck and does not invent one when utilization and throughput are
+zero. The main unresolved problem is scope control: a user can still trick the
+model into answering questions unrelated to the uploaded report. The current
+prompt reduces this risk but is not a security boundary. The report analyses the
+causes and sets out a defence-in-depth plan based on an intent router,
+deterministic querying, output validation, conversation-level drift detection,
+and a red-team evaluation set. The system is therefore a working, tested
+prototype with a clearly defined and measurable research agenda rather than a
+finished product.
+\end{abstract}
+
+%%%%%% TURKISH ABSTRACT %%%%%%%
+\begin{ozet}
+Kesikli olaylı simülasyon çalışmaları, incelenmesi ve açıklanması zor olan
+büyük Arena çalışma kitapları üretir. Bu rapor, yüklenen bir Arena
+\texttt{.xlsx} veya \texttt{.xlsm} raporunu kaynak, kuyruk, varlık, çıktı ve
+darboğaz açısından deterministik olarak analiz eden, sonucu SQLite içinde saklayan
+ve Expo tabanlı bir mobil uygulama üzerinden rapora dayalı bir sohbet arayüzü
+sunan Endüstriyel Simülasyon Asistanı projesinin ara dönem ilerlemesini
+sunmaktadır. Arka uç, rapor işleme hattı, konuşma API'si, birbirinin yerine
+kullanılabilen üç yapay zekâ sağlayıcısı (deterministik mock, yerel Ollama ve
+bulut tabanlı Gemini) ve Android önizleme derlemesi tamamlanmıştır. Arka uç 18
+dosyada 106 otomatik testi, mobil proje ise 16 testi, TypeScript denetimlerini,
+lint denetimini ve tüm Expo Doctor kontrollerini geçmektedir. Örnek raporlarda
+sistem beklenen darboğazı doğru bulmakta ve kullanım ile çıktı sıfır olduğunda
+olmayan bir darboğaz üretmemektedir. Çözülmemiş temel sorun kapsam denetimidir:
+kullanıcı, modeli yüklenen raporla ilgisiz soruları yanıtlamaya hâlâ
+yönlendirebilmektedir. Mevcut istem bu riski azaltmakta ancak bir güvenlik
+sınırı oluşturmamaktadır. Rapor, nedenleri analiz etmekte; niyet yönlendirici,
+deterministik sorgulama, çıktı doğrulama, konuşma düzeyinde konu kayması tespiti
+ve kırmızı takım değerlendirme kümesinden oluşan katmanlı bir savunma planı
+önermektedir. Sistem bu nedenle tamamlanmış bir ürün değil, ölçülebilir bir
+araştırma gündemi olan çalışan ve test edilmiş bir prototiptir.
+\end{ozet}
+
+%%%%%%%%%% DO NOT CHANGE BELOW %%%%%%%%%%%%%%%
+\setstretch{1.0}
+\tableofcontents
+
+\listoffigures
+\addcontentsline{toc}{chapter}{\listfigurename}
+
+\listoftables
+\addcontentsline{toc}{chapter}{\listtablename}
+
+\chapter*{List of Abbreviations}
+\addcontentsline{toc}{chapter}{List of Abbreviations}
+
+\begin{tabular}{@{}ll@{}}
+\toprule
+\textbf{Abbreviation} & \textbf{Meaning} \\
+\midrule
+API & Application Programming Interface \\
+CI & Continuous Integration \\
+DES & Discrete-Event Simulation \\
+EAS & Expo Application Services \\
+HTTP & Hypertext Transfer Protocol \\
+JSON & JavaScript Object Notation \\
+LLM & Large Language Model \\
+RAG & Retrieval-Augmented Generation \\
+REST & Representational State Transfer \\
+SQL & Structured Query Language \\
+SQLite & A self-contained, serverless SQL database engine \\
+UI & User Interface \\
+WIP & Work in Process \\
+\bottomrule
+\end{tabular}
+
+\end{preliminary}
+
+\setstretch{1.5}
+
+%%%%% REPORT BODY %%%%%
+\input{sections/01_introduction}
+\input{sections/02_background}
+\input{sections/03_method}
+\input{sections/04_results}
+\input{sections/05_conclusion}
+
+%%%% Bibliography %%%%
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}

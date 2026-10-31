@@ -1,0 +1,155 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\section{Motivation}
+
+Discrete-event simulation (DES) is widely used to evaluate manufacturing,
+service, and logistics systems before changes are made in the real world
+\cite{law2015simulation,banks2010discrete}. Arena is one of the most common
+DES environments in engineering education and industry, and a completed Arena
+study usually produces a workbook containing project information, replication
+statistics, resource and queue summaries, entity statistics, and output
+statistics \cite{kelton2015simulation}. These workbooks are rich, but they are
+not explanations. A user still has to locate the relevant sheet, understand
+which statistic belongs to which model element, compare replications, and decide
+which resource or queue deserves attention.
+
+The Industrial Simulation Assistant was built to shorten that path. It accepts
+an Arena \texttt{.xlsx} or \texttt{.xlsm} report, normalizes the workbook into a
+stable internal representation, computes deterministic insights, stores the
+analysis locally, and lets the user ask questions about the report through a
+mobile chat interface. The design is deliberately local-first: the workbook,
+the SQLite database, and, when a local model is used, the chat context remain on
+the user's machine \cite{kleppmann2019local}. A hosted model is available as an
+optional fallback, not as a requirement.
+
+The project is also an investigation into a practical question that appears
+whenever a language model is placed in front of a private dataset: how can the
+assistant be helpful about the report without becoming a general-purpose
+chatbot that will answer anything? The current implementation already restricts
+the model with a grounded prompt and treats report fields as untrusted data, but
+the restriction is not yet a hard boundary. A user can still phrase an
+unrelated request in a way that the model follows. This report describes both
+the working system and that unresolved problem.
+
+\section{Problem Statement}
+
+The project addresses three connected problems.
+
+\begin{enumerate}
+  \item \textbf{Extraction.} Arena reports are spreadsheets with layout
+  conventions rather than a public, stable schema. Important values are spread
+  across several worksheets, and a report may contain empty tables, warning
+  cells, or formula results that are missing. A useful assistant must extract
+  the values without inventing data.
+
+  \item \textbf{Explanation.} Raw statistics do not tell a user what matters.
+  The system must derive resource utilization, queue congestion, entity flow,
+  system throughput, and a defensible bottleneck summary, and it must preserve
+  uncertainty such as confidence-interval half-widths.
+
+  \item \textbf{Scope.} A natural-language interface makes the system easy to
+  use, but it also creates an attack surface. A user can ask an unrelated
+  question, role-play a different assistant, or place instruction-like text in
+  a report field. The system must keep the conversation tied to the uploaded
+  report while still allowing legitimate questions about simulation concepts.
+\end{enumerate}
+
+The first two problems are substantially addressed by the current
+implementation. The third is the main open research and engineering problem at
+the midterm.
+
+\section{Objectives and Research Questions}
+
+The project has the following objectives:
+
+\begin{itemize}
+  \item \textbf{O1:} Ingest Arena \texttt{.xlsx}/\texttt{.xlsm} reports and
+  produce a normalized, typed representation with explicit warnings.
+  \item \textbf{O2:} Compute deterministic, reproducible insights for resources,
+  queues, entities, system throughput, and bottlenecks.
+  \item \textbf{O3:} Provide a grounded conversational interface whose factual
+  claims are derived from the report and computed insights.
+  \item \textbf{O4:} Keep report data local by default and support a zero-cost
+  local AI provider.
+  \item \textbf{O5:} Deliver a usable mobile client and a repeatable Android
+  build.
+  \item \textbf{O6:} Test the system offline, with a mocked AI provider and an
+  in-memory database, so that verification does not depend on a network or a
+  paid service.
+  \item \textbf{O7:} Define and begin to evaluate a defence-in-depth strategy
+  for keeping the assistant on topic.
+\end{itemize}
+
+These objectives lead to the following research questions:
+
+\begin{description}
+  \item[RQ1] Can an Arena report be normalized and summarized deterministically
+  without losing the values that users need for a bottleneck review?
+  \item[RQ2] Can a language model be constrained to explain those computed
+  values rather than recall or invent them?
+  \item[RQ3] How reliably can the system refuse unrelated requests while still
+  answering legitimate questions about the report and about general simulation
+  concepts?
+  \item[RQ4] What can be achieved with a local-first, zero-cost architecture
+  without compromising the ability to test and demonstrate the system?
+\end{description}
+
+\section{Contributions}
+
+The midterm contributions are:
+
+\begin{itemize}
+  \item A working backend that parses and normalizes Arena workbooks, derives
+  resource, queue, entity, throughput, and bottleneck insights, and stores the
+  result in SQLite.
+  \item A small, replaceable AI boundary with three providers: a deterministic
+  mock for offline development and tests, a local Ollama provider, and a hosted
+  Gemini provider.
+  \item A grounded prompt builder that sends a compact report context, explicit
+  grounding rules, warnings, and recent history to the model, while treating
+  report fields as untrusted data.
+  \item A conversation API with server-owned history, idempotent uploads,
+  duplicate-message protection, and stable error codes.
+  \item An Expo mobile app with a local report library, upload and analysis
+  views, grounded chat, editable backend address, appearance settings, and
+  report search and management.
+  \item An installable Android preview build distributed through EAS, including
+  a documented fix for cleartext HTTP on a local network.
+  \item An offline test suite: 106 backend tests across 18 files and 16 mobile
+  tests, plus type checking, linting, Expo Doctor checks, and Android/web
+  export checks.
+  \item A concrete investigation plan for prompt-injection and off-topic
+  behaviour, with candidate defences and measurable evaluation criteria.
+\end{itemize}
+
+\section{Scope and Constraints}
+
+The midterm prototype is intentionally scoped to a single local user. There is
+no authentication, no multi-tenant isolation, and no server-to-device sync. The
+backend is the source of truth for report analysis; the phone keeps a local
+library and a local cache of conversations, but the server owns the conversation
+history used for generation. The supported input is an Arena workbook with the
+worksheet structure covered by the parser and tests. An arbitrary Excel file is
+rejected rather than guessed at.
+
+The project prioritizes zero-cost operation. The default provider is a
+deterministic mock that needs no model and no network. Ollama provides a local
+model with no API key, no quota, and no per-request charge, at the cost of
+hardware-dependent latency. Gemini is an optional cloud fallback; its free tier
+has quotas and may use submitted content to improve Google's products, so it is
+not the default for confidential reports. The Android preview build uses plain
+HTTP on the local network for demonstration only; a production deployment would
+need HTTPS and authentication.
+
+\section{Report Outline}
+
+The remainder of this report is organized as follows. Chapter~\ref{ch:background}
+reviews discrete-event simulation, Arena reports, language-model grounding,
+prompt injection, and local-first architecture. Chapter~\ref{ch:method}
+describes the requirements, architecture, report pipeline, AI boundary, mobile
+client, storage, testing, and deployment. Chapter~\ref{ch:results} reports the
+functional results, example analysis, verification results, deployment results,
+and the ongoing investigation into off-topic and injected prompts. Chapter~\ref{ch:conclusion}
+summarizes the work, states the limitations honestly, and sets out the next
+steps.
