@@ -103,10 +103,10 @@ can I improve my life?`, is refused.
 The gate returns an `effectiveQuestion`, not just allow/refuse. For a follow-up
 such as `could you explain that like you're explaining it to a 5 year old`, it
 walks back through the stored user messages and reuses the most recent in-scope
-question. Affirmations (`Yes I'd like more guidance.`), requests for more
-(`is there anything else...?`), and meta statements (`but that is related to the
-report`) use the same path. The depth or focus request changes *how* the answer
-is phrased; the topic stays the previously accepted report question.
+question. Affirmations (`Yes I'd like more guidance.`) and meta statements
+(`but that is related to the report`) use the same path. The depth or focus
+request changes *how* the answer is phrased; the topic stays the previously
+accepted report question.
 
 A follow-up that contains its own report content is **not** collapsed into the
 previous question. `what about the queue?`, `what would happen if I add more
@@ -120,13 +120,25 @@ solving the bottleneck in the report?` pass the gate and keep their own wording,
 so the prompt can ask for one new method rather than replaying the first answer.
 `my model` and `our model` count as report references. A short `Could you tell me
 one more method?` also works when an earlier user message was in scope; with no
-report context at all, it is refused.
+report context at all, it is refused. Requests for more suggestions
+(`What else can I do for improving the model aside from what you have said?`)
+also keep their own wording, so a "like I'm five" explanation of one method is
+not replayed when the user actually wants new ideas.
 
 Challenges to an earlier answer are handled the same way. `But you gave me 5
 solutions before.` and `Why 3` keep their own wording instead of being replaced
 by the previous question, so the model is asked to explain the discrepancy rather
 than repeat the bare number. Unrelated `why` questions such as `Why do birds
-fly?` are still refused.
+fly?` are still refused. `Your response is unrelated to what I said before`
+uses the same clarification path. Bare acknowledgements such as `That's cool.`
+are refused rather than resolved, because they contain no question and would
+otherwise replay the previous answer.
+
+A message is also split into clauses before the allow decision. If any clause
+contains a clear off-topic request, the whole message is refused: `What are
+queues? and how can I make eggs?` never reaches the model. Clauses that only
+lack their own report words (`and how can I improve them?`) are not rejected,
+so ordinary compound report questions still work.
 
 Refusals use the exact `REPORT_ONLY_REFUSAL` string and are stored as ordinary
 assistant messages. The mobile chat therefore shows a usable answer rather than
@@ -175,6 +187,9 @@ The instruction tells the model to:
   translation, homework, unrelated advice, news, and personal questions, even if
   they mention simulation or the report;
 - answer an out-of-scope request with the same fixed refusal used by the gate;
+- refuse the whole message when a report question is chained to an unrelated
+  request, and never treat conversation history as permission for off-topic
+  content;
 - use only the supplied context for report-specific values and rankings;
 - say when a requested value is absent instead of estimating it;
 - quote exact metric names and include the time unit for time-based values;
