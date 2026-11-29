@@ -106,6 +106,33 @@ describe("conversations", () => {
     }
   });
 
+  it("resolves an affirmative follow-up to the earlier improvement question", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const previousQuestion = "Help me fix the bottleneck";
+
+    try {
+      const first = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: previousQuestion });
+      expect(first.status).toBe(201);
+
+      const second = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: "Yes I'd like more guidance." });
+
+      expect(second.status).toBe(201);
+      expect(second.body.assistantMessage.content).toContain(
+        `You asked: "${previousQuestion}".`,
+      );
+      expect(replySpy).toHaveBeenCalledTimes(2);
+      expect(replySpy.mock.calls[1][0].effectiveQuestion).toBe(previousQuestion);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
   it("stores a deterministic refusal without calling the provider for off-topic messages", async () => {
     const reportId = await uploadTestReport(app);
     const conversationId = await createTestConversation(app, reportId);

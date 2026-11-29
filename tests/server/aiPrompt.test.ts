@@ -48,6 +48,12 @@ describe("grounded AI prompt", () => {
     expect(simplePrompt.systemInstruction).toContain(
       "asked for a simpler explanation",
     );
+    expect(simplePrompt.systemInstruction).toContain(
+      "never output code, JSON",
+    );
+    expect(simplePrompt.systemInstruction).toContain(
+      "at most 3-5 concrete actions",
+    );
 
     const detailedInput = await createTestAiInput({
       question: "can you go into more detail?",
@@ -59,6 +65,17 @@ describe("grounded AI prompt", () => {
     expect(detailedPrompt.systemInstruction).toContain(
       "asked for more detail",
     );
+  });
+
+  it("keeps actionable summaries focused on the resolved question", async () => {
+    const input = await createTestAiInput({
+      question: "could you summarize that to just what I can do to improve the model?",
+    });
+    input.effectiveQuestion = "Help me fix the bottleneck";
+
+    const prompt = buildGroundedPrompt(input);
+    expect(prompt.question).toBe("Help me fix the bottleneck");
+    expect(prompt.systemInstruction).toContain("only the useful part");
   });
 
   it("includes compact statistics without sending local file paths", async () => {

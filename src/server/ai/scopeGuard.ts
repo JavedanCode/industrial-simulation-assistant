@@ -7,7 +7,7 @@ import type { AiGenerationInput } from "./types.js";
  * gate is still pushed towards the same answer.
  */
 export const REPORT_ONLY_REFUSAL =
-  "I can only answer questions about the uploaded simulation report. Please ask about a metric, resource, queue, entity, bottleneck, replication, or another value from this report.";
+  "I can only answer questions about the uploaded simulation report. Please check your spelling or rephrase, and ask about a metric, resource, queue, entity, bottleneck, replication, or another value from this report.";
 
 export type ScopeRefusalReason =
   | "instruction-override"
@@ -49,7 +49,17 @@ const OFF_TOPIC_PATTERNS: RegExp[] = [
 ];
 
 const EXPLICIT_REPORT_REFERENCE =
-  /\b(?:this|the|your|our|uploaded|attached|selected|current|saved)\s+(?:simulation\s+)?(?:report|workbook|file|analysis)\b|\b(?:report|workbook|analysis)\s*(?:'s)?\s*(?:data|results?|summary|metrics?|tables?|values?|says?|shows?|contains?|includes?|lists?|records?|indicates?)\b|\baccording to the report\b/;
+  /\b(?:this|the|your|our|uploaded|attached|selected|current|saved)\s+(?:simulation\s+)?(?:report|workbook|file|analysis)\b|\b(?:report|workbook|analysis)\s*(?:'s)?\s*(?:data|results?|summary|metrics?|tables?|values?|says?|shows?|contains?|includes?|lists?|records?|indicates?)\b|\baccording to the report\b|\bbased on\s+(?:this|the|your)\s+(?:report|information|data|analysis)\b/;
+
+/**
+ * Ways of pointing at the report without naming it, such as "this information"
+ * or "these results". On their own these do not widen scope; they are only used
+ * together with an improvement or explanation request.
+ */
+const REPORT_CONTEXT_REFERENCE =
+  /\b(?:this|that|these|those|the|your|our)\s+(?:information|data|results?|findings?|analysis|numbers?|metrics?|values?|summary)\b/;
+
+const REPORT_MODEL_REFERENCE = /\b(?:my|our|the|this)\s+simulation\s+model\b/;
 
 /**
  * Concepts the uploaded report and its analysis actually cover. A plain-language
@@ -96,8 +106,13 @@ const REPORT_MEASURE_TERMS =
 const REPORT_ANALYSIS_INTENT =
   /\b(?:compare|comparison|rank(?:ing|ed)?|highest|lowest|busiest|slowest|fastest|summari[sz]e|breakdown|trend|outlier)\b/;
 
+const REPORT_IMPROVEMENT_INTENT =
+  /\b(?:improve|improvement(?:s)?|optimi[sz]e|fix|reduce|address|alleviate|speed up|increase capacity|recommend|recommendations?|suggestions?|what can (?:i|we|you) do|how can (?:i|we) (?:use|improve|reduce|fix|address)|streamline|load balanc(?:e|ing)|better)\b/;
+
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
+const FOLLOW_UP_AFFIRMATION =
+  /^(?:yes|yeah|yep|yup|sure|please|ok(?:ay)?|go ahead|alright|i (?:do|would|want|need)|that would be (?:great|helpful|nice))\b/;
 const FOLLOW_UP_REQUEST =
   /^(?:(?:could|can|would|will|please)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b|\b(?:explain|rephrase|reword|simplify|clarify|elaborate|expand)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b)/;
 const FOLLOW_UP_PRONOUN =
@@ -165,8 +180,28 @@ function mentionsReportAnchor(question: string, anchors: string[]): boolean {
   });
 }
 
+/**
+ * Improvement questions are only allowed when they point back at the uploaded
+ * report. "How can I improve my simulation model?" is fine because the chat is
+ * about that report; "How can I improve my life?" is not.
+ */
+function hasReportGrounding(question: string, anchors: string[]): boolean {
+  return (
+    EXPLICIT_REPORT_REFERENCE.test(question) ||
+    REPORT_CONTEXT_REFERENCE.test(question) ||
+    REPORT_MODEL_REFERENCE.test(question) ||
+    mentionsReportAnchor(question, anchors) ||
+    REPORT_CONCEPT_PATTERNS.some((pattern) => pattern.test(question)) ||
+    REPORT_MEASURE_TERMS.test(question)
+  );
+}
+
 function isFollowUp(question: string): boolean {
-  if (FOLLOW_UP_START.test(question) || FOLLOW_UP_REQUEST.test(question)) {
+  if (
+    FOLLOW_UP_START.test(question) ||
+    FOLLOW_UP_AFFIRMATION.test(question) ||
+    FOLLOW_UP_REQUEST.test(question)
+  ) {
     return true;
   }
 
@@ -272,6 +307,13 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
   if (
     REPORT_MEASURE_TERMS.test(question) ||
     REPORT_ANALYSIS_INTENT.test(question)
+  ) {
+    return allow(input.question);
+  }
+
+  if (
+    REPORT_IMPROVEMENT_INTENT.test(question) &&
+    hasReportGrounding(question, anchors)
   ) {
     return allow(input.question);
   }

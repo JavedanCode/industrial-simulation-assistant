@@ -45,6 +45,34 @@ describe("report-grounded scope guard", () => {
     }
   });
 
+  it("allows improvement questions grounded in the report", async () => {
+    const questions = [
+      "How can I use this information to improve my simulation model?",
+      "Help me fix the bottleneck",
+      "What can I do to reduce the average waiting time?",
+      "Based on this report, how can we optimize utilization?",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("refuses improvement questions with no report grounding", async () => {
+    const input = await createTestAiInput({
+      question: "How can I improve my life?",
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: false,
+      reason: "off-topic",
+    });
+  });
+
   it("resolves an explanation follow-up to the earlier in-scope question", async () => {
     const previousQuestion = "what does average number waiting mean?";
     const input = await createTestAiInput({
@@ -71,6 +99,44 @@ describe("report-grounded scope guard", () => {
       history: [
         { role: "user", content: previousQuestion },
         { role: "assistant", content: "Assembler has the highest utilization." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
+  });
+
+  it("resolves a yes/affirmative follow-up to the previous question", async () => {
+    const previousQuestion = "Help me fix the bottleneck";
+    const input = await createTestAiInput({
+      question: "Yes I'd like more guidance.",
+      history: [
+        { role: "user", content: previousQuestion },
+        { role: "assistant", content: "Short report-grounded suggestions." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
+  });
+
+  it("resolves a 'but that is related' follow-up to the last in-scope question", async () => {
+    const previousQuestion =
+      "How can I use this information to improve my simulation model?";
+    const input = await createTestAiInput({
+      question: "but that is related to the report",
+      history: [
+        {
+          role: "user",
+          content: "What can you tell me about the report?",
+        },
+        { role: "assistant", content: "A broad report summary." },
+        { role: "user", content: previousQuestion },
+        { role: "assistant", content: "Report-grounded suggestions." },
       ],
     });
 
