@@ -267,8 +267,9 @@ Kept for older experiments, not used by the mobile app:
 
 Clearly out-of-scope messages are refused before any AI provider is called. The
 refusal is stored and returned as a normal `assistantMessage` with HTTP `201`,
-not as an error. In-scope follow-ups reuse the earlier report question, so a
-message such as "could you explain that like I'm five" stays on topic. See
+not as an error. In-scope follow-ups reuse the earlier report question, so
+"could you explain that like I'm five", "Yes I'd like more guidance.", and
+"but that is related to the report" stay on topic. See
 [AI_WALKTHROUGH.md](AI_WALKTHROUGH.md#the-report-grounded-scope-gate) for the
 rules.
 

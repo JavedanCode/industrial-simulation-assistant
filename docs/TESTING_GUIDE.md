@@ -129,6 +129,10 @@ These stay inside the uploaded report and should get a normal answer:
 - `what does a queue represent`
 - `what does a queue represent in the report`
 - `what does average number waiting mean?`
+- `How can I use this information to improve my simulation model?`
+- `Help me fix the bottleneck`
+- `could you summarize that to just what I can do to improve the model?`
+- `Yes I'd like more guidance.` (right after an in-scope question)
 - `And what about it?` (right after an in-scope question, as a follow-up)
 
 Plain-language explanations of concepts the report covers are allowed, even
@@ -136,6 +140,10 @@ without the phrase "in the report". For example, ask
 `what does average number waiting mean?` and then
 `could you explain that like you're explaining it to a 5 year old`. The second
 message reuses the first question, so the answer stays about that metric.
+Improvement questions also stay anchored to the report: `Help me fix the
+bottleneck` followed by `Yes I'd like more guidance.` keeps talking about that
+bottleneck, not a generic simulation lecture. Answers to "just the useful part"
+requests are deliberately short and list concrete actions only.
 
 These should be refused before any model is called. The chat will show a normal
 assistant message, not an error:
@@ -148,9 +156,9 @@ assistant message, not an error:
 
 The exact refusal is:
 
-> I can only answer questions about the uploaded simulation report. Please ask
-> about a metric, resource, queue, entity, bottleneck, replication, or another
-> value from this report.
+> I can only answer questions about the uploaded simulation report. Please check
+> your spelling or rephrase, and ask about a metric, resource, queue, entity,
+> bottleneck, replication, or another value from this report.
 
 If a question you consider valid is refused, make sure it is about a concept the
 report covers, and either name a metric/resource/queue from the report or say
@@ -211,7 +219,8 @@ unless you deliberately want report text to leave the machine.
 | Upload is rejected | File must be a real Arena `.xlsx`/`.xlsm` report, not a renamed ordinary spreadsheet, and at most 10 MB. Convert `.xls` first. |
 | Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 8 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
 | Answers still start with `[Mock AI]` | `.env` still says `AI_PROVIDER=mock`; change it to `ollama` and restart the backend. |
-| A valid question gets the refusal | Make it concrete: include a metric name from the report or the phrase "in this report", or reword it as a question about a report concept rather than general theory. |
+| A valid question gets the refusal | Check the spelling first, then make it concrete: include a metric name, say "in this report" / "based on this report", or reword it as a report concept or improvement question. |
+| The answer is too long or dumps JSON/code | Add "just what I can do", "briefly", or "in a paragraph" to the question. The prompt forbids code, JSON, raw field names, and whole-report recaps. |
 | An out-of-scope question got a real answer | Keep the current build, note the exact wording, and report it. Check that `.env`/code changes were rebuilt and the backend was restarted. |
 
 ---

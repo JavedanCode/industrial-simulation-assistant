@@ -340,10 +340,11 @@ project:
 All three receive the same grounded prompt from `promptBuilder.ts`, so switching
 providers never changes what the report data says. Before any provider call, a
 deterministic gate in `scopeGuard.ts` resolves follow-ups to the earlier report
-question, allows plain-language explanations of concepts the report covers, and
-refuses instruction overrides, unrelated domains, and genuinely off-topic
-requests with a stored assistant message. The prompt reinforces the same
-report-grounded rule for ambiguous cases.
+question, allows plain-language explanations of concepts the report covers and
+report-grounded improvement suggestions, and refuses instruction overrides,
+unrelated domains, and genuinely off-topic requests with a stored assistant
+message. The prompt reinforces the same report-grounded rule for ambiguous
+cases and keeps answers short, actionable, and free of raw JSON or code.
 
 For a detailed, code-level explanation of how the prompt and requests are
 assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
@@ -434,11 +435,12 @@ in the URL. Google's current free tier may use content to improve its products;
 do not use it for confidential reports if that tradeoff is unacceptable.
 
 The model is **not** allowed to leave the report: it may explain concepts the
-report covers in plain language, including "like I'm five" and "more detail"
-follow-ups, but general theory, tutorials, translations, coding, and unrelated
-questions are refused with one fixed answer. The system prompt and the
-deterministic gate share that answer. If a requested report value is absent, the
-correct answer is that the report does not contain it. See
+report covers in plain language, suggest concrete improvements tied to the
+reported bottlenecks, and honor "like I'm five", "more detail", or "just the
+useful part" follow-ups. General theory, tutorials, translations, coding, and
+unrelated questions are refused with one fixed answer. The system prompt and
+the deterministic gate share that answer. If a requested report value is absent,
+the correct answer is that the report does not contain it. See
 [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md) for the exact rules.
 
 ### Add another provider
