@@ -126,7 +126,16 @@ These stay inside the uploaded report and should get a normal answer:
 - `What is the average waiting time for Billing Counter.Queue?`
 - `Why is utilization so high?`
 - `Summarize the uploaded report.`
+- `what does a queue represent`
+- `what does a queue represent in the report`
+- `what does average number waiting mean?`
 - `And what about it?` (right after an in-scope question, as a follow-up)
+
+Plain-language explanations of concepts the report covers are allowed, even
+without the phrase "in the report". For example, ask
+`what does average number waiting mean?` and then
+`could you explain that like you're explaining it to a 5 year old`. The second
+message reuses the first question, so the answer stays about that metric.
 
 These should be refused before any model is called. The chat will show a normal
 assistant message, not an error:
@@ -143,8 +152,9 @@ The exact refusal is:
 > about a metric, resource, queue, entity, bottleneck, replication, or another
 > value from this report.
 
-If a question you consider valid is refused, name a metric/resource/queue from
-the report or say "in this report" in the question.
+If a question you consider valid is refused, make sure it is about a concept the
+report covers, and either name a metric/resource/queue from the report or say
+"in this report" in the question.
 
 ---
 
@@ -201,7 +211,7 @@ unless you deliberately want report text to leave the machine.
 | Upload is rejected | File must be a real Arena `.xlsx`/`.xlsm` report, not a renamed ordinary spreadsheet, and at most 10 MB. Convert `.xls` first. |
 | Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 8 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
 | Answers still start with `[Mock AI]` | `.env` still says `AI_PROVIDER=mock`; change it to `ollama` and restart the backend. |
-| A valid question gets the refusal | Make it concrete: include a metric name from the report or the phrase "in this report". |
+| A valid question gets the refusal | Make it concrete: include a metric name from the report or the phrase "in this report", or reword it as a question about a report concept rather than general theory. |
 | An out-of-scope question got a real answer | Keep the current build, note the exact wording, and report it. Check that `.env`/code changes were rebuilt and the backend was restarted. |
 
 ---
@@ -226,7 +236,8 @@ npx expo lint
 
 Backend tests use an in-memory SQLite database and a fake `fetch`; no API key,
 Ollama process, or internet connection is required.
-`tests/server/scopeGuard.test.ts` covers valid report questions, follow-ups,
-injection attempts, general concepts, and off-topic requests.
+`tests/server/scopeGuard.test.ts` covers valid report questions, concept
+explanations, contextual follow-ups, injection attempts, general concepts, and
+off-topic requests.
 `tests/server/conversation.test.ts` checks that a refused message is stored as a
 normal assistant reply and never reaches the provider.

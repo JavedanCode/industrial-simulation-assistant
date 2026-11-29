@@ -23,7 +23,7 @@ mobile/ (Expo, Android/iOS)  ->  backend (Express, Node 24)  ->  AI provider
 - Derived resource, queue, entity, throughput, and bottleneck insights: complete.
 - Conversation and message APIs: complete.
 - AI boundary with `mock`, local `ollama`, and hosted Gemini Flash providers: complete.
-- Report-only scope gate and hardened grounded prompt: complete.
+- Report-grounded scope gate and hardened grounded prompt: complete.
 - Expo mobile app (report library, upload, analysis view, grounded chat): complete.
 - Optional fine-tuning: not required for the first working chatbot.
 
@@ -339,9 +339,11 @@ project:
 
 All three receive the same grounded prompt from `promptBuilder.ts`, so switching
 providers never changes what the report data says. Before any provider call, a
-deterministic gate in `scopeGuard.ts` refuses clear off-topic, general-knowledge,
-and instruction-override requests with a stored assistant message. The prompt
-then reinforces the same report-only rule for ambiguous cases.
+deterministic gate in `scopeGuard.ts` resolves follow-ups to the earlier report
+question, allows plain-language explanations of concepts the report covers, and
+refuses instruction overrides, unrelated domains, and genuinely off-topic
+requests with a stored assistant message. The prompt reinforces the same
+report-grounded rule for ambiguous cases.
 
 For a detailed, code-level explanation of how the prompt and requests are
 assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
@@ -417,7 +419,8 @@ The backend remains the source of truth. The prompt contains:
 - a compact catalog of every continuous statistic with its average;
 - the complete computed `insights` object;
 - parser warnings;
-- recent conversation history and the current question.
+- recent conversation history and the resolved report question (a follow-up
+  reuses the earlier in-scope question).
 
 It does not send the original workbook, the complete normalized workbook, or the
 absolute path of the model file. Report fields are explicitly treated as
@@ -430,11 +433,13 @@ they are sent to Google and the key travels in the `x-goog-api-key` header, neve
 in the URL. Google's current free tier may use content to improve its products;
 do not use it for confidential reports if that tradeoff is unacceptable.
 
-The model is **not** allowed to leave the report: general concepts, tutorials,
-translations, coding, and unrelated questions are refused with one fixed answer.
-The system prompt and the deterministic gate share that answer. If a requested
-report value is absent, the correct answer is that the report does not contain
-it. See [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md) for the exact rules.
+The model is **not** allowed to leave the report: it may explain concepts the
+report covers in plain language, including "like I'm five" and "more detail"
+follow-ups, but general theory, tutorials, translations, coding, and unrelated
+questions are refused with one fixed answer. The system prompt and the
+deterministic gate share that answer. If a requested report value is absent, the
+correct answer is that the report does not contain it. See
+[docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md) for the exact rules.
 
 ### Add another provider
 
@@ -521,8 +526,8 @@ transport and decoders against a temporary server.
   free tier may use that content to improve Google's products.
 - Local model quality and speed depend on the laptop. Very long chats are capped
   at the last 8 messages of history to keep prompt processing fast.
-- The report-only gate is a deterministic filter plus a hardened prompt, not a
-  security guarantee. A sufficiently creative adversarial phrasing could still
+- The report-grounded gate is a deterministic filter plus a hardened prompt, not
+  a security guarantee. A sufficiently creative adversarial phrasing could still
   reach the model; the backend only stores the reply as display text.
 - A failed AI request is not retried automatically. The API returns a stable
   error code instead of silently using stale data.
