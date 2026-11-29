@@ -136,6 +136,9 @@ These stay inside the uploaded report and should get a normal answer:
 - `what happens if I add more waiting entities?`
 - `could you summarize that to just what I can do to improve the model?`
 - `is there anything else that you suggest for improvement?`
+- `Could you tell me one extra method for improving my model.`
+- `Could you tell me a 5th method for solving the bottleneck in the report?`
+- `Without citing the methods themselves, how many general solutions are there for the bottleneck problem in my model. Just give me a number.`
 - `Yes I'd like more guidance.` (right after an in-scope question)
 - `And what about it?` (right after an in-scope question, as a follow-up)
 
@@ -153,7 +156,12 @@ previous bottleneck question. "What if" answers say the report describes only
 the current run and give a short qualitative expectation, never invented
 numbers. Requests for "anything else" deliberately offer different actions
 instead of repeating the earlier list. Answers to "just the useful part"
-requests are short and list concrete actions only.
+requests are short and list concrete actions only. Requests for "one extra
+method" or "a 5th method" give one new method instead of repeating the earlier
+list, and the 3-5 action default is not a hard cap across a conversation. A
+"just give me a number" request should return only the number; when it asks how
+many methods were suggested, the count includes every distinct method already
+mentioned.
 
 These should be refused before any model is called. The chat will show a normal
 assistant message, not an error:
@@ -227,10 +235,12 @@ unless you deliberately want report text to leave the machine.
 | `/api/health` fails on the computer | The backend terminal is still open; no other process is using port 3000; `npm.cmd run build` succeeded. |
 | Phone cannot reach the backend | Phone and computer on the same Wi-Fi; use the LAN IP, not `localhost`; allow Node through Windows Firewall for private networks; disable VPN/Cloudflare WARP (`100.96.x.x` addresses often break LAN routing); tap **Save and test** in Settings. |
 | Upload is rejected | File must be a real Arena `.xlsx`/`.xlsm` report, not a renamed ordinary spreadsheet, and at most 10 MB. Convert `.xls` first. |
-| Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 8 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
+| Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 20 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
 | Answers still start with `[Mock AI]` | `.env` still says `AI_PROVIDER=mock`; change it to `ollama` and restart the backend. |
 | A valid question gets the refusal | Check the spelling first, then make it concrete: include a metric name, say "in this report" / "based on this report", or reword it as a report concept or improvement question. |
 | The same answer keeps repeating | Rephrase with the specific topic ("what about the queue?" instead of "and what about it?"). Substantive questions are now answered on their own; pure follow-ups reuse the previous question on purpose. |
+| "one more method" or "a 5th method" gets refused | Make the report link explicit ("in the report", "in my model", or "bottleneck"). A short extra-method request also works when an earlier message in the same conversation was about the report. |
+| A number-only request returns a list | Include the exact phrase "just give me a number". The prompt then requires a bare number with no labels or explanation. |
 | The answer is too long or dumps JSON/code | Add "just what I can do", "briefly", or "in a paragraph" to the question. The prompt forbids code, JSON, raw field names, and whole-report recaps. |
 | An out-of-scope question got a real answer | Keep the current build, note the exact wording, and report it. Check that `.env`/code changes were rebuilt and the backend was restarted. |
 

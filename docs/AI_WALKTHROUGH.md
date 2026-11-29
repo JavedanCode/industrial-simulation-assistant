@@ -55,7 +55,7 @@ still work regardless of provider configuration.
 and during a provider call:
 
 1. Finds the report and its stored analysis.
-2. Loads the most recent 8 messages from SQLite.
+2. Loads the most recent 20 messages from SQLite.
 3. Appends and stores the new user message.
 4. Runs the deterministic report-grounded scope gate and resolves the effective
    question.
@@ -66,10 +66,11 @@ separately, together with the resolved question the model should actually
 answer. The provider does not read the database itself; that keeps storage and
 model integration independent.
 
-History is capped at 8 messages on purpose. The full report context is re-sent on
-every request, so long chats mostly add prefill work (and latency) without
-changing the facts the model has available. Eight turns is enough to follow a
-line of questioning in a report review.
+History is capped at 20 messages on purpose. The full report context is re-sent
+on every request, so long chats mostly add prefill work (and latency) without
+changing the facts the model has available. Ten turns is enough to follow a line
+of questioning in a report review, including "one extra method" or "a 5th
+method" requests that need earlier suggestions to stay visible.
 
 If an older stored report has no derived insights, the service builds them from
 the normalized report before calling the provider. This is the same backfill
@@ -112,6 +113,14 @@ previous question. `what about the queue?`, `what would happen if I add more
 queues`, and `what happens if I add more waiting entities?` keep their own
 `effectiveQuestion`, so the model receives a new question instead of repeating
 its earlier answer. A follow-up to a refused question is still refused.
+
+Requests for another suggestion are handled the same way. `Could you tell me one
+extra method for improving my model.` and `Could you tell me a 5th method for
+solving the bottleneck in the report?` pass the gate and keep their own wording,
+so the prompt can ask for one new method rather than replaying the first answer.
+`my model` and `our model` count as report references. A short `Could you tell me
+one more method?` also works when an earlier user message was in scope; with no
+report context at all, it is refused.
 
 Refusals use the exact `REPORT_ONLY_REFUSAL` string and are stored as ordinary
 assistant messages. The mobile chat therefore shows a usable answer rather than
@@ -171,6 +180,11 @@ The instruction tells the model to:
   only, and new numbers must not be invented;
 - give different, complementary actions for "anything else" requests instead of
   repeating the previous list;
+- give exactly one new, distinct method for "one extra method" or numbered
+  requests, and treat the 3-5 action default as a first-answer guideline rather
+  than a cap across the conversation;
+- reply with a bare number for "just give me a number" requests, counting every
+  distinct method already mentioned when the number is a count of suggestions;
 - answer in plain prose, without code, JSON, raw context, or internal field
   names such as `averageNumberScheduled`.
 
@@ -236,7 +250,7 @@ Because the model runs on your hardware, the main knobs are:
   `qwen2.5:7b-instruct` follows instructions better but is slower.
 - **Timeout.** `OLLAMA_TIMEOUT_MS` defaults to 60 seconds. Raise it to 120000 or
   more if a cold model load exceeds that.
-- **History.** Capped at 8 messages (see section 2).
+- **History.** Capped at 20 messages (see section 2).
 - **Generation settings.** `temperature=0`, `top_p=0.1`,
   `frequency_penalty=0.2`, a fixed `seed`, and a 1024-token cap favor repetition
   of supplied facts over creative elaboration. They reduce drift but do not make

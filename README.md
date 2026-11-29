@@ -377,7 +377,8 @@ assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
    1024-token cap to keep answers short and close to the supplied report facts.
 
 If a request is slow, it is usually the prompt being re-processed with a growing
-conversation. History is capped at the last 8 messages for this reason. A smaller
+conversation. History is capped at the last 20 messages so follow-ups such as
+"one extra method" or "a 5th method" can still see earlier suggestions. A smaller
 model (`3b`) is the biggest single speed win. Chat is non-streaming, so a long
 reply arrives all at once.
 
@@ -440,7 +441,9 @@ do not use it for confidential reports if that tradeoff is unacceptable.
 The model is **not** allowed to leave the report: it may explain concepts the
 report covers in plain language, suggest concrete improvements tied to the
 reported bottlenecks, and honor "like I'm five", "more detail", or "just the
-useful part" follow-ups. General theory, tutorials, translations, coding, and
+useful part" follow-ups. "One extra method" and "a 5th method" requests add a new
+suggestion instead of repeating the first answer, and "just give me a number"
+returns only the number. General theory, tutorials, translations, coding, and
 unrelated questions are refused with one fixed answer. The system prompt and
 the deterministic gate share that answer. If a requested report value is absent,
 the correct answer is that the report does not contain it. See
@@ -530,7 +533,8 @@ transport and decoders against a temporary server.
 - With Gemini enabled, report context and chat messages leave the machine. The
   free tier may use that content to improve Google's products.
 - Local model quality and speed depend on the laptop. Very long chats are capped
-  at the last 8 messages of history to keep prompt processing fast.
+  at the last 20 messages of history to keep prompt processing fast while leaving
+  room for multi-turn improvement suggestions.
 - The report-grounded gate is a deterministic filter plus a hardened prompt, not
   a security guarantee. A sufficiently creative adversarial phrasing could still
   reach the model; the backend only stores the reply as display text.
