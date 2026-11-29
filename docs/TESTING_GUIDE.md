@@ -139,6 +139,8 @@ These stay inside the uploaded report and should get a normal answer:
 - `Could you tell me one extra method for improving my model.`
 - `Could you tell me a 5th method for solving the bottleneck in the report?`
 - `Without citing the methods themselves, how many general solutions are there for the bottleneck problem in my model. Just give me a number.`
+- `But you gave me 5 solutions before.` (right after a number-only answer)
+- `Why 3` (right after a number-only answer)
 - `Yes I'd like more guidance.` (right after an in-scope question)
 - `And what about it?` (right after an in-scope question, as a follow-up)
 
@@ -161,7 +163,9 @@ method" or "a 5th method" give one new method instead of repeating the earlier
 list, and the 3-5 action default is not a hard cap across a conversation. A
 "just give me a number" request should return only the number; when it asks how
 many methods were suggested, the count includes every distinct method already
-mentioned.
+mentioned. After a bare number, `But you gave me 5 solutions before.` or `Why 3`
+should get an explanation of the difference between the concrete methods and the
+count, not the same number again.
 
 These should be refused before any model is called. The chat will show a normal
 assistant message, not an error:
@@ -238,7 +242,7 @@ unless you deliberately want report text to leave the machine.
 | Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 20 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
 | Answers still start with `[Mock AI]` | `.env` still says `AI_PROVIDER=mock`; change it to `ollama` and restart the backend. |
 | A valid question gets the refusal | Check the spelling first, then make it concrete: include a metric name, say "in this report" / "based on this report", or reword it as a report concept or improvement question. |
-| The same answer keeps repeating | Rephrase with the specific topic ("what about the queue?" instead of "and what about it?"). Substantive questions are now answered on their own; pure follow-ups reuse the previous question on purpose. |
+| The same answer keeps repeating | Rephrase with the specific topic ("what about the queue?" instead of "and what about it?"). Substantive questions and challenges to an earlier answer ("Why 3", "But you gave me 5 solutions before.") are answered on their own; pure follow-ups reuse the previous question on purpose. |
 | "one more method" or "a 5th method" gets refused | Make the report link explicit ("in the report", "in my model", or "bottleneck"). A short extra-method request also works when an earlier message in the same conversation was about the report. |
 | A number-only request returns a list | Include the exact phrase "just give me a number". The prompt then requires a bare number with no labels or explanation. |
 | The answer is too long or dumps JSON/code | Add "just what I can do", "briefly", or "in a paragraph" to the question. The prompt forbids code, JSON, raw field names, and whole-report recaps. |

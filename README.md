@@ -443,9 +443,11 @@ report covers in plain language, suggest concrete improvements tied to the
 reported bottlenecks, and honor "like I'm five", "more detail", or "just the
 useful part" follow-ups. "One extra method" and "a 5th method" requests add a new
 suggestion instead of repeating the first answer, and "just give me a number"
-returns only the number. General theory, tutorials, translations, coding, and
-unrelated questions are refused with one fixed answer. The system prompt and
-the deterministic gate share that answer. If a requested report value is absent,
+returns only the number. Challenges to an earlier answer ("But you gave me 5
+solutions before.", "Why 3") are explained instead of replayed verbatim. General
+theory, tutorials, translations, coding, and unrelated questions are refused with
+one fixed answer. The system prompt and the deterministic gate share that answer.
+If a requested report value is absent,
 the correct answer is that the report does not contain it. See
 [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md) for the exact rules.
 

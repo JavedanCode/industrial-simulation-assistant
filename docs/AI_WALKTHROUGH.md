@@ -122,6 +122,12 @@ so the prompt can ask for one new method rather than replaying the first answer.
 one more method?` also works when an earlier user message was in scope; with no
 report context at all, it is refused.
 
+Challenges to an earlier answer are handled the same way. `But you gave me 5
+solutions before.` and `Why 3` keep their own wording instead of being replaced
+by the previous question, so the model is asked to explain the discrepancy rather
+than repeat the bare number. Unrelated `why` questions such as `Why do birds
+fly?` are still refused.
+
 Refusals use the exact `REPORT_ONLY_REFUSAL` string and are stored as ordinary
 assistant messages. The mobile chat therefore shows a usable answer rather than
 an error, and `getAiProvider()` is never reached. This is a conservative filter
@@ -185,6 +191,11 @@ The instruction tells the model to:
   than a cap across the conversation;
 - reply with a bare number for "just give me a number" requests, counting every
   distinct method already mentioned when the number is a count of suggestions;
+- explain or justify an earlier answer when the user challenges it ("Why 3",
+  "But you gave me 5 solutions before"), distinguishing concrete examples from a
+  count instead of repeating the short reply;
+- answer the current question with the conversation history and never copy an
+  earlier reply verbatim;
 - answer in plain prose, without code, JSON, raw context, or internal field
   names such as `averageNumberScheduled`.
 
