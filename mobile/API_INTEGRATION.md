@@ -50,7 +50,8 @@ In Settings, tap **Save and test**. You can also open `http://<computer-IP>:3000
 - New SQLite metadata retains existing report rows. Earlier local/demo messages are archived separately when server history is loaded, rather than passed off as real analysis.
 - The current Reports list is the device's library, not an import of every report on the server. The web build keeps that library in memory; refresh clears local access to it. Full account/device synchronization is not implemented.
 - The API combines upload and analysis into one request. The UI does not invent percentage progress or promise execution while the operating system suspends/closes the app.
-- Backend AI remains configurable (mock/Ollama/Gemini). HTTP integration tests use mock replies, not paid AI calls.
+- Backend AI remains configurable (mock/Ollama/Gemini). HTTP integration tests use mock replies, not paid AI calls. The backend refuses clearly off-report questions before calling any provider and returns the refusal as a normal assistant message.
+- For a one-command backend startup and a copy-paste phone test script, see [docs/TESTING_GUIDE.md](../docs/TESTING_GUIDE.md).
 
 ## Automated checks
 

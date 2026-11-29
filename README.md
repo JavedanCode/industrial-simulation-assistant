@@ -23,6 +23,7 @@ mobile/ (Expo, Android/iOS)  ->  backend (Express, Node 24)  ->  AI provider
 - Derived resource, queue, entity, throughput, and bottleneck insights: complete.
 - Conversation and message APIs: complete.
 - AI boundary with `mock`, local `ollama`, and hosted Gemini Flash providers: complete.
+- Report-only scope gate and hardened grounded prompt: complete.
 - Expo mobile app (report library, upload, analysis view, grounded chat): complete.
 - Optional fine-tuning: not required for the first working chatbot.
 
@@ -59,6 +60,10 @@ curl http://localhost:3000/api/health
 ```
 
 The SQLite database is created automatically at `data/assistant.db`.
+
+For a copy-paste, phone-ready walkthrough (including the LAN URL and what to
+expect from chat), use [docs/TESTING_GUIDE.md](docs/TESTING_GUIDE.md). It can
+start the backend for you with `scripts/start-backend.ps1`.
 
 Mobile app (second terminal):
 
@@ -333,7 +338,10 @@ project:
   key, an internet connection, and `AI_PROVIDER=gemini`.
 
 All three receive the same grounded prompt from `promptBuilder.ts`, so switching
-providers never changes what the report data says.
+providers never changes what the report data says. Before any provider call, a
+deterministic gate in `scopeGuard.ts` refuses clear off-topic, general-knowledge,
+and instruction-override requests with a stored assistant message. The prompt
+then reinforces the same report-only rule for ambiguous cases.
 
 For a detailed, code-level explanation of how the prompt and requests are
 assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
@@ -358,7 +366,9 @@ assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
    OLLAMA_TIMEOUT_MS=120000
    ```
 
-4. Restart the backend and send a conversation message.
+4. Restart the backend and send a conversation message. Ollama requests use
+   `temperature=0`, `top_p=0.1`, `frequency_penalty=0.2`, `seed=1337`, and a
+   1024-token cap to keep answers short and close to the supplied report facts.
 
 If a request is slow, it is usually the prompt being re-processed with a growing
 conversation. History is capped at the last 8 messages for this reason. A smaller
@@ -420,10 +430,11 @@ they are sent to Google and the key travels in the `x-goog-api-key` header, neve
 in the URL. Google's current free tier may use content to improve its products;
 do not use it for confidential reports if that tradeoff is unacceptable.
 
-The model is allowed to explain general simulation concepts, but it is told not
-to attach report-specific numbers unless they appear in the supplied context.
-If a requested value is absent, the correct answer is that the report does not
-contain it.
+The model is **not** allowed to leave the report: general concepts, tutorials,
+translations, coding, and unrelated questions are refused with one fixed answer.
+The system prompt and the deterministic gate share that answer. If a requested
+report value is absent, the correct answer is that the report does not contain
+it. See [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md) for the exact rules.
 
 ### Add another provider
 
@@ -510,6 +521,9 @@ transport and decoders against a temporary server.
   free tier may use that content to improve Google's products.
 - Local model quality and speed depend on the laptop. Very long chats are capped
   at the last 8 messages of history to keep prompt processing fast.
+- The report-only gate is a deterministic filter plus a hardened prompt, not a
+  security guarantee. A sufficiently creative adversarial phrasing could still
+  reach the model; the backend only stores the reply as display text.
 - A failed AI request is not retried automatically. The API returns a stable
   error code instead of silently using stale data.
 - Responses are non-streaming.
