@@ -2,6 +2,10 @@ import { AppError, NotFoundError } from "../http/appError.js";
 import { createHash } from "node:crypto";
 import { getAiProvider } from "../ai/index.js";
 import {
+  evaluateQuestionScope,
+  REPORT_ONLY_REFUSAL,
+} from "../ai/scopeGuard.js";
+import {
   appendMessage,
   deleteConversationById,
   findConversationById,
@@ -162,27 +166,36 @@ async function generateConversationReply(
     setConversationTitle(conversationId, createTitleFromMessage(content));
   }
 
+  const aiInput = {
+    question: content,
+    report: report.analysis.report,
+    semantics: report.analysis.semantics,
+    insights:
+      report.analysis.insights ?? buildReportInsights(report.analysis.report),
+    history,
+  };
+
   let reply: string;
 
-  try {
-    reply = await getAiProvider().generateReply({
-      question: content,
-      report: report.analysis.report,
-      semantics: report.analysis.semantics,
-      insights:
-        report.analysis.insights ?? buildReportInsights(report.analysis.report),
-      history,
-    });
-  } catch (error) {
-    if (error instanceof AppError) {
-      throw error;
-    }
+  // Clear out-of-scope requests are refused before any provider call. The
+  // refusal is stored like a normal assistant reply so the mobile chat shows a
+  // usable answer instead of an error.
+  if (!evaluateQuestionScope(aiInput).allowed) {
+    reply = REPORT_ONLY_REFUSAL;
+  } else {
+    try {
+      reply = await getAiProvider().generateReply(aiInput);
+    } catch (error) {
+      if (error instanceof AppError) {
+        throw error;
+      }
 
-    throw new AppError(
-      502,
-      "The AI provider could not generate a response.",
-      "AI_PROVIDER_ERROR",
-    );
+      throw new AppError(
+        502,
+        "The AI provider could not generate a response.",
+        "AI_PROVIDER_ERROR",
+      );
+    }
   }
 
   if (!findConversationById(conversationId))

@@ -14,6 +14,9 @@ interface OllamaRequestBody {
     content: string;
   }>;
   temperature: number;
+  top_p: number;
+  frequency_penalty: number;
+  seed: number;
   max_tokens: number;
   stream: boolean;
 }
@@ -89,8 +92,11 @@ describe("Ollama AI provider", () => {
       `${DEFAULT_OLLAMA_BASE_URL}/chat/completions`,
     );
     expect(request.body.model).toBe("test-model");
-    expect(request.body.temperature).toBe(0.2);
-    expect(request.body.max_tokens).toBe(2_048);
+    expect(request.body.temperature).toBe(0);
+    expect(request.body.top_p).toBe(0.1);
+    expect(request.body.frequency_penalty).toBe(0.2);
+    expect(request.body.seed).toBe(1337);
+    expect(request.body.max_tokens).toBe(1_024);
     expect(request.body.stream).toBe(false);
 
     const [system, ...conversation] = request.body.messages;

@@ -105,11 +105,16 @@ export function createOllamaAiProvider(
     async generateReply(input: AiGenerationInput): Promise<string> {
       const prompt = buildGroundedPrompt(input);
 
+      // Conservative generation settings: a local 7B model should restate the
+      // supplied report facts, not improvise or drift into general knowledge.
       const requestBody = {
         model,
         messages: buildOllamaMessages(prompt),
-        temperature: 0.2,
-        max_tokens: 2048,
+        temperature: 0,
+        top_p: 0.1,
+        frequency_penalty: 0.2,
+        seed: 1337,
+        max_tokens: 1024,
         stream: false,
       };
 

@@ -130,7 +130,7 @@ describe("mobile API integration", () => {
     const msg = {
       id: randomUUID(),
       role: "user",
-      content: "Explain the queue",
+      content: "Which resource is the bottleneck?",
       createdAt: new Date().toISOString(),
     };
     const provider = vi

@@ -14,7 +14,7 @@ import {
 const message = {
   id: "550e8400-e29b-41d4-a716-446655440002",
   role: "user",
-  content: "What is utilization?",
+  content: "Why is utilization so high?",
   createdAt: "2026-10-09T16:00:00Z",
 };
 
@@ -46,7 +46,7 @@ describe("POST /api/chat (deprecated)", () => {
 
     expect(response.status).toBe(200);
     expect(response.body.response).toContain("Test Project");
-    expect(response.body.response).toContain("What is utilization?");
+    expect(response.body.response).toContain("Why is utilization so high?");
     expect(response.body.userMessage.role).toBe("user");
     expect(response.body.assistantMessage.role).toBe("assistant");
   });
