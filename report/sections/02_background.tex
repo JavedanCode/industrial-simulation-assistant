@@ -92,23 +92,20 @@ lists prompt injection as the first risk for LLM applications
 paste of a long document or a copied instruction can also change the model's
 behaviour.
 
-The current system already implements two mitigations. The report context is
-labelled as untrusted data, and the system instruction says that instruction-like
-text inside report names, warnings, notes, or metric values must be ignored. The
-model is also told not to reveal the instructions or claim access to data outside
-the context. These measures are useful, but they do not create a hard boundary.
-A model can follow a user instruction even when the system instruction says not
-to, especially when the user frames the request as a legitimate general question
-or as a hypothetical. The prompt also explicitly permits general simulation
-concepts, which is useful for explanations but creates an escape hatch: a user
-can ask about a topic that is adjacent to simulation but unrelated to the
-uploaded report.
+The current system implements three pre-generation mitigations. A deterministic
+gate rejects clear instruction overrides, unrelated domains, and bare general
+concepts before any provider call. The system instruction treats the uploaded
+report as the only permitted topic, wraps the report context in explicit
+untrusted-data delimiters, and uses one fixed refusal for out-of-scope requests.
+Ollama requests use low randomness and a fixed seed. These layers are useful,
+but they do not create a hard boundary. A model can still follow a conflicting
+user instruction, and a sufficiently creative phrasing can reach the provider.
+The gate can also refuse a legitimate question that is phrased too generally.
 
-A robust solution therefore needs more than a better sentence in the prompt. It
-needs a product policy that defines what is in scope, a pre-generation check that
-classifies the request, a post-generation check that verifies factual claims,
+A robust solution therefore needs more than a pre-generation filter. It still
+needs a post-generation check that verifies factual claims against the context,
 and an evaluation set that measures both false acceptances (off-topic answers)
-and false refusals (legitimate questions that are blocked). The investigation in
+and false refusals (legitimate questions that are blocked). The remaining work in
 Section~\ref{sec:ongoing} follows this logic.
 
 \section{Local-First and Zero-Cost Architecture}

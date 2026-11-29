@@ -121,18 +121,19 @@ resource, queue, entity, throughput, and bottleneck insights, stores the result
 in SQLite, and exposes a grounded chat interface through an Expo mobile app.
 The backend, report pipeline, conversation API, three interchangeable AI
 providers (deterministic mock, local Ollama, and hosted Gemini), and the Android
-preview build are implemented. The backend passes 106 automated tests across 18
-files, and the mobile project passes 16 tests, TypeScript checks, linting, and
-all Expo Doctor checks. Example reports show that the system identifies the
-expected bottleneck and does not invent one when utilization and throughput are
-zero. The main unresolved problem is scope control: a user can still trick the
-model into answering questions unrelated to the uploaded report. The current
-prompt reduces this risk but is not a security boundary. The report analyses the
-causes and sets out a defence-in-depth plan based on an intent router,
-deterministic querying, output validation, conversation-level drift detection,
-and a red-team evaluation set. The system is therefore a working, tested
-prototype with a clearly defined and measurable research agenda rather than a
-finished product.
+preview build are implemented. The backend passes 113 automated tests across 19
+files, and the mobile project passes 16 tests, TypeScript checks, and linting.
+Example reports show that the system identifies the expected bottleneck and does
+not invent one when utilization and throughput are zero. The main scope-control
+problem identified at the midterm has been reduced with a deterministic
+pre-generation gate, a stricter report-only prompt, and tuned local generation
+parameters. Clear off-topic, injected, and general-knowledge requests are refused
+before any model call; ambiguous cases are pushed towards the same refusal by the
+prompt. These layers are tested offline but are not a security boundary and have
+not been measured with a red-team corpus. The report sets out the remaining
+defence-in-depth work: deterministic querying, output validation, drift
+detection, and red-team evaluation. The system is a working, tested prototype
+rather than a finished product.
 \end{abstract}
 
 %%%%%% TURKISH ABSTRACT %%%%%%%
@@ -145,18 +146,19 @@ ve Expo tabanlı bir mobil uygulama üzerinden rapora dayalı bir sohbet arayüz
 sunan Endüstriyel Simülasyon Asistanı projesinin ara dönem ilerlemesini
 sunmaktadır. Arka uç, rapor işleme hattı, konuşma API'si, birbirinin yerine
 kullanılabilen üç yapay zekâ sağlayıcısı (deterministik mock, yerel Ollama ve
-bulut tabanlı Gemini) ve Android önizleme derlemesi tamamlanmıştır. Arka uç 18
-dosyada 106 otomatik testi, mobil proje ise 16 testi, TypeScript denetimlerini,
-lint denetimini ve tüm Expo Doctor kontrollerini geçmektedir. Örnek raporlarda
-sistem beklenen darboğazı doğru bulmakta ve kullanım ile çıktı sıfır olduğunda
-olmayan bir darboğaz üretmemektedir. Çözülmemiş temel sorun kapsam denetimidir:
-kullanıcı, modeli yüklenen raporla ilgisiz soruları yanıtlamaya hâlâ
-yönlendirebilmektedir. Mevcut istem bu riski azaltmakta ancak bir güvenlik
-sınırı oluşturmamaktadır. Rapor, nedenleri analiz etmekte; niyet yönlendirici,
-deterministik sorgulama, çıktı doğrulama, konuşma düzeyinde konu kayması tespiti
-ve kırmızı takım değerlendirme kümesinden oluşan katmanlı bir savunma planı
-önermektedir. Sistem bu nedenle tamamlanmış bir ürün değil, ölçülebilir bir
-araştırma gündemi olan çalışan ve test edilmiş bir prototiptir.
+bulut tabanlı Gemini) ve Android önizleme derlemesi tamamlanmıştır. Arka uç 19
+dosyada 113 otomatik testi, mobil proje ise 16 testi, TypeScript denetimlerini
+ve lint denetimini geçmektedir. Örnek raporlarda sistem beklenen darboğazı doğru
+bulmakta ve kullanım ile çıktı sıfır olduğunda olmayan bir darboğaz
+üretmemektedir. Ara dönemde saptanan temel kapsam denetimi sorunu, model
+çağrısından önce çalışan deterministik bir kapı, daha sıkı rapora özel istem ve
+ayarlanan yerel üretim parametreleriyle azaltılmıştır. Açıkça ilgisiz,
+yönlendirici ve genel bilgi soruları model çağrılmadan reddedilmekte; belirsiz
+durumlarda istem aynı reddi üretmeye yönlendirmektedir. Bu katmanlar çevrimdışı
+test edilmiştir ancak güvenlik sınırı değildir ve kırmızı takım ölçümü
+yapılmamıştır. Rapor, deterministik sorgulama, çıktı doğrulama, konu kayması
+tespiti ve kırmızı takım değerlendirmesini gelecek iş olarak tanımlar. Sistem bu
+nedenle tamamlanmış bir ürün değil, çalışan ve test edilmiş bir prototiptir.
 \end{ozet}
 
 %%%%%%%%%% DO NOT CHANGE BELOW %%%%%%%%%%%%%%%

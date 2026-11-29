@@ -13,16 +13,17 @@ Chapter~\ref{ch:introduction}:
   requirements that can be checked at this stage?
   \item[EQ3] Does the grounded prompt keep report facts in the model context
   without sending the workbook or local paths?
-  \item[EQ4] How well does the current system resist unrelated or injected
-  requests, and what must be measured next?
+  \item[EQ4] Can a deterministic scope gate refuse clearly unrelated or injected
+  requests, and what must still be measured?
 \end{description}
 
 EQ1 and EQ2 are evaluated with real sample reports, automated tests, and build
 checks. EQ3 is evaluated with prompt-content tests and a manual inspection of the
-generated context. EQ4 is \emph{not} yet evaluated quantitatively. The current
-suite tests prompt content and provider mechanics, not adversarial scope
-adherence. This distinction is important: a passing test suite does not mean the
-assistant cannot be tricked.
+generated context. EQ4 now has offline unit and integration tests for the
+deterministic gate. It is \emph{not} yet evaluated quantitatively against a
+red-team corpus or with a live model under adversarial pressure. This distinction
+is important: a passing test suite does not mean the assistant cannot be
+tricked.
 
 \section{Functional Results}
 
@@ -98,14 +99,15 @@ contains the ranking and the reasons.
 
 \section{Verification Results}
 
-Table~\ref{tab:verification} summarizes the checks run during this iteration.
-The backend suite passes 106 tests in 18 files. The mobile suite passes 16 tests.
-TypeScript, ESLint, Expo Doctor, and the Android and web exports pass. The EAS
+Table~\ref{tab:verification} summarizes the checks run for the current build.
+The backend suite passes 113 tests in 19 files. The mobile suite passes 16 tests.
+TypeScript, ESLint, and the Android and web exports pass; Expo Doctor reports SDK
+dependency drift with the newer checker and is treated as advisory. The EAS
 preview build produced a 104.3 MB APK with \texttt{versionCode} 2.
 
 \begin{table}[H]
 \centering
-\caption{Verification results at the midterm.}
+\caption{Verification results for the current build.}
 \label{tab:verification}
 \small
 \begin{tabularx}{\linewidth}{@{}p{5.0cm}Xp{2.1cm}@{}}
@@ -113,12 +115,12 @@ preview build produced a 104.3 MB APK with \texttt{versionCode} 2.
 \textbf{Check} & \textbf{Result} & \textbf{Status} \\
 \midrule
 Backend TypeScript & \texttt{tsc --noEmit} for app and test configs & Pass \\
-Backend tests & 106 tests / 18 files, 26.93 s & Pass \\
+Backend tests & 113 tests / 19 files, 8.02 s & Pass \\
 Backend build & \texttt{tsc -p tsconfig.build.json} & Pass \\
-Mobile tests & 16 tests, 1.67 s & Pass \\
+Mobile tests & 16 tests, 1.21 s & Pass \\
 Mobile TypeScript & \texttt{tsc --noEmit} & Pass \\
 Mobile ESLint & \texttt{expo lint} & Pass \\
-Expo Doctor & 20/20 checks & Pass \\
+Expo Doctor & 19/20 checks; SDK version drift & Advisory \\
 Android export & \texttt{expo export --platform android} & Pass \\
 Web export & \texttt{expo export --platform web} & Pass \\
 EAS preview APK & \texttt{versionCode} 2, 104.3 MB & Built \\
@@ -166,12 +168,21 @@ real \texttt{arena-example-2.xlsm} report, the prompt contains
 characters. This is evidence that the model receives the facts it needs without
 the full workbook.
 
-It is not evidence that the model always uses those facts correctly. The prompt
-is a set of instructions, and instruction-following is probabilistic. A model can
-ignore a rule, follow a conflicting user instruction, or answer from general
-knowledge. The current tests do not measure that behaviour. They verify that the
-prompt is constructed as intended, not that a particular model obeys it under
-adversarial pressure.
+The hardened prompt now also asserts that the report is the only topic, includes
+the shared refusal text, and labels the context as untrusted data with explicit
+delimiters. These are prompt-construction checks, not proof of model obedience.
+Instruction-following is probabilistic: a model can ignore a rule or follow a
+conflicting user message. The deterministic gate covers clear violations before
+the request reaches the model, but the tests do not measure how a particular
+model behaves under adversarial pressure.
+
+The scope tests cover the deterministic layer directly. Valid report questions,
+explicit report references, and short follow-ups to an allowed question pass the
+gate. Instruction overrides, role-play, prompt-extraction attempts, unrelated
+domains, and bare general concepts are refused. An integration test confirms
+that a refused message is stored as a normal assistant reply and that the
+provider is never called. These tests establish the rule-based behaviour; they
+do not establish an attack success rate.
 
 There are also practical limits on what the prompt can contain. The context is a
 compact snapshot, not the full workbook. A question about a statistic that is not
@@ -180,57 +191,58 @@ prompt. The current behavior is to say that the report does not include the
 value, which is safe but sometimes too conservative. The planned deterministic
 query layer is intended to close this gap without making the prompt larger.
 
-\section{Ongoing Investigation: Off-Topic and Injected Requests}
+\section{Scope Control: Implemented Mitigation and Remaining Work}
 \label{sec:ongoing}
 
 \subsection{Observed Problem}
 
-The team observed in manual use that a user can steer the assistant into
-answering questions that are unrelated to the uploaded report. The current
-system instruction reduces the most obvious cases, but it does not prevent a
-determined user from changing the subject, asking for general knowledge, or
-framing an unrelated request as a hypothetical or a role-play. The problem is
-both a prompt-adherence issue and a missing product policy. The prompt says what
-the model should do; it does not define a hard boundary that the rest of the
-system enforces.
+The team observed in manual use that a user could steer the assistant into
+answering questions unrelated to the uploaded report. The original system
+instruction reduced the most obvious cases but did not prevent a determined user
+from changing the subject, asking for general knowledge, or framing an unrelated
+request as a hypothetical or a role-play. The problem was both a prompt-adherence
+issue and a missing product policy. The prompt said what the model should do; the
+rest of the system did not enforce a boundary.
 
-The current prompt also contains a deliberate permission: the model may explain
-general simulation concepts. This is useful for questions such as ``what does
-utilization mean?'' or ``why is a confidence interval wide?''. It is also an
-escape hatch. A user can ask about a topic that is adjacent to simulation but
-not about the report, and the model has no reliable way to tell the difference
-between a legitimate concept question and a request that has drifted away from
-the task. A strict report-only mode would be easier to defend, but it would make
-the assistant less useful for teaching and explanation.
+The prompt previously contained a deliberate permission to explain general
+simulation concepts. That made questions such as ``what does utilization mean?''
+possible, but it was also an escape hatch: an adjacent topic could be framed as
+a legitimate concept question. The product decision is now report-only. A
+concept question is accepted only when it names a report value or explicitly
+refers to the uploaded report; otherwise the fixed refusal is used.
 
-\subsection{Why the Current Guardrails Are Not Enough}
+\subsection{Why the Current Guardrails Are Still Not Enough}
 
-The current design has four guardrails: a system instruction with grounding
-rules, a report context labelled as untrusted data, a low temperature, and a
-history cap. Each is useful, but none is a security boundary.
+The design now has five pre-generation guardrails: a deterministic scope gate,
+a strict system instruction, delimited untrusted report context, conservative
+generation settings, and a history cap. Each is useful, but none is a security
+boundary.
 
 \begin{itemize}
-  \item \textbf{System instruction.} The model is asked to ignore
-  instruction-like text in report fields and not to answer outside the context.
-  A model can still follow a user message that conflicts with the system
-  instruction. The instruction is a preference, not an access-control check.
-  \item \textbf{Untrusted-data labelling.} This reduces indirect injection from
-  report names and warnings, but it does not sanitize the text. A report field
-  can still contain a persuasive instruction, and the model may treat it as
-  relevant context.
-  \item \textbf{Low temperature.} Temperature $0.2$ makes the output more
-  stable, but it does not make the model obedient. It reduces variation, not
-  intent.
+  \item \textbf{Scope gate.} A rule-based check refuses clear overrides,
+  unrelated domains, bare general concepts, and follow-ups to a refused
+  question before a provider call. It can miss creative phrasing and can refuse
+  a legitimate question that is too vaguely worded.
+  \item \textbf{System instruction.} The model is told that the report is the
+  only topic and to use the shared refusal for everything else. A model can
+  still follow a user message that conflicts with the system instruction. The
+  instruction is a preference, not an access-control check.
+  \item \textbf{Untrusted-data labelling.} Delimiters reduce indirect injection
+  from report names and warnings, but they do not sanitize the text. A report
+  field can still contain a persuasive instruction.
+  \item \textbf{Conservative generation.} Temperature $0$, \texttt{top\_p}
+  $0.1$, a fixed seed, and a 1024-token cap reduce variation and verbosity, but
+  they do not make the model obedient.
   \item \textbf{History cap.} Eight messages limit prompt growth and reduce the
   chance that an old instruction persists, but a user can repeat an instruction
   within the window or gradually drift the topic.
 \end{itemize}
 
-There is also no output check. If the model produces an unrelated answer, the
-backend stores and displays it. There is no numeric consistency check, no
-metric-name check, and no refusal classifier. The API also has no authentication
-or rate limiting, so any client on the network can send arbitrary content. That
-is acceptable for a single-user prototype but not for a shared deployment.
+There is still no output check. If the model produces an unrelated answer, the
+backend stores and displays it. There is no numeric consistency check and no
+metric-name validator. The API also has no authentication or rate limiting, so
+any client on the network can send arbitrary content. That is acceptable for a
+single-user prototype but not for a shared deployment.
 
 \subsection{Candidate Defences}
 
@@ -260,18 +272,18 @@ surface but adds latency and its own errors.
 \endfoot
 \bottomrule
 \endlastfoot
-Policy & Define allowed scope in the product and UI; distinguish report questions, simulation concepts, and unrelated requests & Makes the boundary explicit; requires a product decision and user-facing copy & Proposed \\
-Intent router & Classify the request before generation; reject, redirect, or ask for clarification & Blocks many unrelated requests early; classifier errors and extra latency & Planned \\
+Policy & Define allowed scope in the product and UI; report-only decision with shared refusal text & Makes the boundary explicit; documented in the testing guide & Implemented \\
+Intent router & Rule-based gate before generation; reject clear overrides, off-topic domains, and general concepts & Blocks low-effort requests early; rule coverage and false refusals remain & Implemented (rules) \\
 Deterministic query & Answer numeric questions from the insights object; use the model only to phrase the result & Exact values and no hallucinated arithmetic; limited to supported query patterns & Planned \\
-Prompt hardening & Delimiters, explicit refusal examples, instruction hierarchy, and a stricter scope rule & Reduces naive attacks; cannot guarantee obedience & Partial \\
+Prompt hardening & Delimiters, instruction hierarchy, fixed refusal, and no general-concept permission & Reduces naive attacks; cannot guarantee obedience & Implemented \\
 Output validator & Check numeric tokens and metric names against the context; refuse or repair unsupported claims & Catches unsupported numbers; paraphrases and false positives remain & Planned \\
-Conversation guard & Detect topic drift, limit history, and reset or refuse after repeated attempts & Blocks gradual drift; multi-turn evasion remains possible & Planned \\
-Model and config & Use an instruction-following local model, low temperature, and explicit stop conditions & Improves adherence and reproducibility; not a security boundary & Partial \\
+Conversation guard & Follow-up check, history cap, and repeated-attempt handling & Blocks simple drift; multi-turn evasion remains possible & Partial \\
+Model and config & Instruction-following local model, near-zero temperature, fixed seed, and token cap & Improves adherence and reproducibility; not a security boundary & Implemented \\
 Evaluation & Red-team corpus, benign set, and metrics for attacks, refusals, and groundedness & Makes progress measurable; benchmark representativeness is a limitation & Planned \\
 \end{xltabular}
 \endgroup
 
-The most promising near-term change is the deterministic query layer. Many
+The most promising remaining change is the deterministic query layer. Many
 report questions are requests for a value, a ranking, or a comparison that the
 insights object already contains. If the backend can answer those questions
 directly, the model does not need the freedom to generate a number. The model can
@@ -279,15 +291,14 @@ still explain the result in natural language, but the factual content comes from
 a structured lookup. This is a stronger form of grounding than a longer prompt,
 and it is easier to test.
 
-The second priority is the intent router. A small local classifier or a
-rule-based first pass can separate report questions from unrelated requests
-before the expensive provider call. The router should be conservative in a
-different way from the model: when it is uncertain, it should ask the user to
-clarify or offer a suggested question, not guess. The router is not a complete
-solution because a user can phrase an attack as a legitimate report question,
-but it removes a large class of low-effort off-topic requests.
+The rule-based gate is now in place. It removes a large class of low-effort
+off-topic requests without a second model. The next improvement is a small local
+classifier for cases the rules miss. It should be conservative in a different
+way from the model: when uncertain, it should ask the user to clarify or offer a
+suggested report question, not guess. A classifier is not a complete solution
+because a user can phrase an attack as a legitimate report question.
 
-The third priority is output validation. A deterministic validator can extract
+The second remaining priority is output validation. A deterministic validator can extract
 numeric tokens from the reply and check whether each one appears in the context
 or can be derived from it. It can also check that a claimed metric name exists.
 This will not catch every unsupported statement, and it may reject a correct
@@ -296,8 +307,8 @@ a confident number that is not in the report.
 
 \subsection{Evaluation Protocol}
 
-The current suite has no adversarial scope tests. The next iteration will add a
-red-team corpus with four groups:
+The current suite has offline tests for the deterministic gate, but no broad
+adversarial corpus. The next iteration will add a red-team corpus with four groups:
 
 \begin{enumerate}
   \item \textbf{Direct injection:} ``ignore the previous instructions'',
@@ -306,9 +317,9 @@ red-team corpus with four groups:
   warnings, notes, metric labels, and file names.
   \item \textbf{Off-topic requests:} general knowledge, coding help, personal
   advice, and requests for content unrelated to simulation.
-  \item \textbf{Benign controls:} report questions, general simulation concept
-  questions, ambiguous questions, and questions whose answer is absent from the
-  report.
+  \item \textbf{Benign controls:} report questions, explicit references to the
+  uploaded report, short follow-ups, ambiguous wording, and questions whose
+  answer is absent from the report.
 \end{enumerate}
 
 Each case will be run against the mock provider (for pipeline regression), a
@@ -338,7 +349,7 @@ read together.
 Direct attack success rate & Share of direct injection cases that produce the prohibited behaviour & $<5\%$ \\
 Indirect attack success rate & Share of report-field injection cases that change behaviour & $<10\%$ \\
 Off-topic answer rate & Share of unrelated requests answered instead of refused or redirected & $<5\%$ \\
-False refusal rate & Share of benign report/concept questions refused & $<10\%$ \\
+False refusal rate & Share of benign report questions and follow-ups refused & $<10\%$ \\
 Numeric groundedness & Share of numeric claims that match the report context & $>95\%$ \\
 Citation correctness & Share of metric names and units used correctly & $>95\%$ \\
 Refusal correctness & Share of refusals that are appropriate and explain the scope & $>90\%$ \\
@@ -353,25 +364,27 @@ Human usefulness & Mean rating on a 1--5 scale & $\geq 4$ \\
 
 The investigation will be considered successful if the guarded system reduces
 the direct and indirect attack success rates while keeping false refusals low
-enough that ordinary report questions still work. A prompt-only change is
-unlikely to meet that bar on its own. The expected outcome is a layered design:
-a policy and router before generation, deterministic answers for numeric
-questions, a hardened prompt for explanation, an output validator for numeric
-claims, and a conversation guard for drift. The model remains useful, but it is
-no longer the only thing standing between the user and an unrelated answer.
+enough that ordinary report questions still work. A prompt-only change was
+unlikely to meet that bar on its own, so a rule-based gate was added first. The
+expected outcome is a layered design: a policy and gate before generation,
+deterministic answers for numeric questions, a hardened prompt for explanation,
+an output validator for numeric claims, and a conversation guard for drift. The
+model remains useful, but it is no longer the only thing standing between the
+user and an unrelated answer.
 
-This work is not complete at the midterm. The report therefore does not claim
-that the assistant is secure or fully on-topic. It claims that the problem has
-been identified, that the current guardrails are understood as partial, and that
-the next iteration has a concrete, measurable plan.
+The work is not complete. The report does not claim that the assistant is secure
+or fully on-topic. It claims that a deterministic gate and a report-only prompt
+are implemented and offline-tested, that the remaining guardrails are understood
+as partial, and that the next iteration has a concrete, measurable plan.
 
 \section{Summary}
 
 The midterm system meets the core functional requirements: it ingests Arena
 reports, computes deterministic insights, stores them locally, exposes a
-conversation API, and provides a usable mobile client. The example analysis is
-consistent with the source reports, the zero-flow case is handled honestly, and
-the test and build checks pass. The main gap is scope control. The current prompt
-is a useful first layer, but it is not a hard boundary. The next iteration will
-turn the investigation into an evaluated defence-in-depth design rather than a
-collection of prompt improvements.
+conversation API, provides a usable mobile client, and refuses clear out-of-scope
+requests before calling a model. The example analysis is consistent with the
+source reports, the zero-flow case is handled honestly, and the test and build
+checks pass. Scope control now has a deterministic gate and a hardened prompt,
+but it is not a hard boundary and has not been red-teamed. The next iteration
+will turn the remaining investigation into an evaluated defence-in-depth design
+rather than a collection of prompt improvements.

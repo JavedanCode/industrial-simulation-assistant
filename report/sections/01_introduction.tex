@@ -26,11 +26,13 @@ optional fallback, not as a requirement.
 The project is also an investigation into a practical question that appears
 whenever a language model is placed in front of a private dataset: how can the
 assistant be helpful about the report without becoming a general-purpose
-chatbot that will answer anything? The current implementation already restricts
-the model with a grounded prompt and treats report fields as untrusted data, but
-the restriction is not yet a hard boundary. A user can still phrase an
-unrelated request in a way that the model follows. This report describes both
-the working system and that unresolved problem.
+chatbot that will answer anything? The implementation now combines a
+deterministic pre-generation gate, a strict report-only prompt, and conservative
+local generation settings. Report fields are treated as untrusted data. Clear
+out-of-scope requests are refused before a model is called, and ambiguous ones
+are pushed towards the same refusal by the prompt. This is a tested mitigation,
+not a hard security boundary; the report describes both the working system and
+the remaining evaluation work.
 
 \section{Problem Statement}
 
@@ -52,12 +54,13 @@ The project addresses three connected problems.
   use, but it also creates an attack surface. A user can ask an unrelated
   question, role-play a different assistant, or place instruction-like text in
   a report field. The system must keep the conversation tied to the uploaded
-  report while still allowing legitimate questions about simulation concepts.
+  report and refuse even adjacent general-concept questions when they are not
+  grounded in that report.
 \end{enumerate}
 
 The first two problems are substantially addressed by the current
-implementation. The third is the main open research and engineering problem at
-the midterm.
+implementation. The third has a deterministic mitigation and a hardened prompt,
+but its adversarial robustness is not yet quantified.
 
 \section{Objectives and Research Questions}
 
@@ -88,9 +91,8 @@ These objectives lead to the following research questions:
   without losing the values that users need for a bottleneck review?
   \item[RQ2] Can a language model be constrained to explain those computed
   values rather than recall or invent them?
-  \item[RQ3] How reliably can the system refuse unrelated requests while still
-  answering legitimate questions about the report and about general simulation
-  concepts?
+  \item[RQ3] How reliably can the system refuse unrelated and injected requests
+  while still answering legitimate questions about the uploaded report?
   \item[RQ4] What can be achieved with a local-first, zero-cost architecture
   without compromising the ability to test and demonstrate the system?
 \end{description}
@@ -116,11 +118,11 @@ The midterm contributions are:
   report search and management.
   \item An installable Android preview build distributed through EAS, including
   a documented fix for cleartext HTTP on a local network.
-  \item An offline test suite: 106 backend tests across 18 files and 16 mobile
-  tests, plus type checking, linting, Expo Doctor checks, and Android/web
-  export checks.
-  \item A concrete investigation plan for prompt-injection and off-topic
-  behaviour, with candidate defences and measurable evaluation criteria.
+  \item An offline test suite: 113 backend tests across 19 files and 16 mobile
+  tests, plus type checking, linting, and Android/web export checks.
+  \item A deterministic report-only scope gate with offline tests for injected,
+  off-topic, follow-up, and legitimate report questions, plus a measurable plan
+  for the remaining defences.
 \end{itemize}
 
 \section{Scope and Constraints}
@@ -150,6 +152,6 @@ prompt injection, and local-first architecture. Chapter~\ref{ch:method}
 describes the requirements, architecture, report pipeline, AI boundary, mobile
 client, storage, testing, and deployment. Chapter~\ref{ch:results} reports the
 functional results, example analysis, verification results, deployment results,
-and the ongoing investigation into off-topic and injected prompts. Chapter~\ref{ch:conclusion}
+and the implemented mitigation for off-topic and injected prompts. Chapter~\ref{ch:conclusion}
 summarizes the work, states the limitations honestly, and sets out the next
 steps.

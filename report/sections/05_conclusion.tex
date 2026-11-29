@@ -12,23 +12,25 @@ Arena \texttt{.xlsx}/\texttt{.xlsm} report, normalizes its worksheets, derives
 resource, queue, entity, throughput, and bottleneck insights, stores the analysis
 in SQLite, and exposes a conversation API and an Expo mobile client.
 
-The core pipeline is working and tested. The backend passes 106 tests across 18
-files; the mobile project passes 16 tests, TypeScript, ESLint, and all Expo
-Doctor checks; the Android and web exports succeed; and an installable Android
-preview APK has been produced through EAS. The example report analysis finds the
-expected bottleneck and queue, and the zero-flow report does not produce a
-fabricated bottleneck. The AI boundary is replaceable: a deterministic mock, a
-local Ollama model, and a hosted Gemini model all receive the same grounded
-prompt.
+The core pipeline is working and tested. The backend passes 113 tests across 19
+files; the mobile project passes 16 tests, TypeScript, and ESLint; the Android
+and web exports succeed; and an installable Android preview APK has been produced
+through EAS. Expo Doctor reports SDK dependency drift with the newer checker,
+which is advisory rather than a functional test failure. The example report
+analysis finds the expected bottleneck and queue, and the zero-flow report does
+not produce a fabricated bottleneck. The AI boundary is replaceable: a
+deterministic mock, a local Ollama model, and a hosted Gemini model all receive
+the same grounded prompt.
 
-The project is not finished. The main open problem is scope control. A user can
-still steer the assistant into answering questions that are unrelated to the
-uploaded report. The current prompt reduces the risk but is not a security
-boundary. The report analysed why: the prompt permits general simulation
-concepts, the model's instruction-following is probabilistic, report fields can
-carry indirect instructions, and there is no output validator or scope router.
-The next iteration will address this with a defence-in-depth design and a
-red-team evaluation set.
+The project is not finished. The scope-control problem identified at the
+midterm has been reduced but not closed. A deterministic gate now refuses clear
+injection, off-topic, and general-knowledge requests before any provider call; a
+report-only prompt pushes ambiguous cases towards the same fixed refusal; and
+local generation uses conservative settings. These layers are offline-tested,
+but model instruction-following is probabilistic, report fields can still carry
+indirect instructions, and there is no output validator or quantitative
+red-team result. The next iteration will address those gaps with a
+defence-in-depth design and a measured evaluation set.
 
 \section{Contributions}
 
@@ -42,21 +44,24 @@ The midterm contributions are both engineering and methodological.
   \item \textbf{A grounded AI boundary.} The provider interface is small, the
   prompt is built from computed facts, and report fields are treated as untrusted
   data. The same context is used by all providers, so switching models does not
-  change the report facts.
+  change the report facts. A deterministic scope gate enforces the report-only
+  policy before generation.
   \item \textbf{A local-first architecture.} The workbook and database stay on
   the backend machine. The default mock and the local Ollama provider make the
   system usable and testable without a paid service.
   \item \textbf{A mobile client and a repeatable build.} The Expo app covers the
   report library, upload, analysis, chat, settings, search, and management. The
   EAS preview profile and the cleartext-HTTP fix make the app installable on a
-  phone for a local demo.
+  phone for a local demo, and a one-command testing guide lets a teammate run it
+  independently.
   \item \textbf{An offline verification strategy.} The tests use an in-memory
   database and a fake \texttt{fetch}, so they do not depend on a model, a
   network, or an API key. The mobile transport is tested against a real temporary
   server.
-  \item \textbf{A concrete scope-control research plan.} The report defines the
-  problem, identifies the limits of the current guardrails, proposes layered
-  defences, and specifies metrics for measuring progress.
+  \item \textbf{A report-only scope mitigation and research plan.} The gate and
+  hardened prompt are implemented and offline-tested; the report identifies the
+  remaining gaps, proposes layered defences, and specifies metrics for measuring
+  progress.
 \end{itemize}
 
 \section{Limitations}
@@ -64,9 +69,10 @@ The midterm contributions are both engineering and methodological.
 The limitations are substantial and should be stated plainly.
 
 \begin{itemize}
-  \item \textbf{Scope control is incomplete.} The assistant can still be tricked
-  into off-topic answers. The current prompt is a mitigation, not a guarantee.
-  No quantitative attack success rate has been measured yet.
+  \item \textbf{Scope control is not a hard boundary.} Clear violations are
+  refused before generation, but creative phrasing can still reach the model and
+  produce an off-topic answer. No quantitative attack success rate has been
+  measured yet.
   \item \textbf{The evaluation is small.} The example analysis uses two bundled
   Arena reports. The parser targets the layouts covered by those reports and the
   tests; an unseen layout may produce a clear error rather than a useful
@@ -101,12 +107,12 @@ The limitations are substantial and should be stated plainly.
 The next steps follow directly from the limitations.
 
 \begin{enumerate}
-  \item \textbf{Define the scope policy.} Decide whether the product is
-  report-only or report-plus-simulation-concepts. Make the choice visible in the
-  UI, the prompt, and the refusal messages.
-  \item \textbf{Add an intent router.} Classify requests before generation and
-  reject, redirect, or clarify. Use a conservative rule-based first pass and a
-  small local classifier where rules are insufficient.
+  \item \textbf{Refine and measure the scope policy.} Keep the report-only
+  choice visible in the UI, prompt, refusal text, and testing guide, then measure
+  how often legitimate report questions are refused by mistake.
+  \item \textbf{Extend the intent router.} Keep the rule-based gate as the fast
+  first pass and add a small local classifier for paraphrases the rules miss.
+  When uncertain, ask the user to clarify rather than guessing.
   \item \textbf{Add a deterministic query layer.} Answer numeric questions from
   the insights object and let the model phrase the result. This is the strongest
   near-term defence against fabricated numbers.
@@ -145,6 +151,6 @@ assistant is feasible: the deterministic pipeline works, the mobile client is
 usable, and the AI boundary is small enough to test and replace. It also shows
 that the hard part is not connecting a model to a spreadsheet. The hard part is
 making the model stay within the task, use the right facts, and admit when it
-cannot. The project has a working foundation and a clear next question. The
-remaining work is to turn the current prompt-level mitigation into a measured,
-layered boundary that users and instructors can trust.
+cannot. The project now has a working foundation, a deterministic gate, and a
+report-only prompt. The remaining work is to turn that mitigation into a
+measured, layered boundary that users and instructors can trust.
