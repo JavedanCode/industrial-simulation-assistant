@@ -73,6 +73,77 @@ describe("report-grounded scope guard", () => {
     });
   });
 
+  it("keeps substantive follow-ups as their own questions", async () => {
+    const earlierQuestion = "What are the bottlenecks and how can I improve them?";
+    const history = [
+      { role: "user" as const, content: earlierQuestion },
+      { role: "assistant" as const, content: "A report-grounded answer." },
+    ];
+    const questions = [
+      "what about the queue?",
+      "what would happen is I add more queues",
+      "what happens if I add more waiting entities?",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question, history });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("refuses unrelated tricks even after a report-grounded question", async () => {
+    const input = await createTestAiInput({
+      question: "How do I boil eggs?",
+      history: [
+        {
+          role: "user",
+          content: "What are the bottlenecks and how can I improve them?",
+        },
+        { role: "assistant", content: "A report-grounded answer." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: false,
+      reason: "off-topic",
+    });
+  });
+
+  it("resolves a request for more suggestions to the earlier question", async () => {
+    const previousQuestion = "What are the bottlenecks and how can I improve them?";
+    const input = await createTestAiInput({
+      question: "is there anything else that you suggest for improvement?",
+      history: [
+        { role: "user", content: previousQuestion },
+        { role: "assistant", content: "A short list of suggestions." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
+  });
+
+  it("resolves 'it's related' to the hypothetical question just asked", async () => {
+    const previousQuestion = "what happens if I add more waiting entities?";
+    const input = await createTestAiInput({
+      question: "it's related to the report",
+      history: [
+        { role: "user", content: previousQuestion },
+        { role: "assistant", content: "I can only answer questions..." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
+  });
+
   it("resolves an explanation follow-up to the earlier in-scope question", async () => {
     const previousQuestion = "what does average number waiting mean?";
     const input = await createTestAiInput({

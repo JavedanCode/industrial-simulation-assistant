@@ -106,6 +106,39 @@ describe("conversations", () => {
     }
   });
 
+  it("does not collapse a new queue question into the earlier bottleneck question", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const firstQuestion =
+      "What are the bottlenecks and how can I improve them?";
+    const queueQuestion = "what about the queue?";
+
+    try {
+      await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: firstQuestion });
+
+      const second = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: queueQuestion });
+      expect(second.status).toBe(201);
+      expect(second.body.assistantMessage.content).toContain(
+        `You asked: "${queueQuestion}".`,
+      );
+      expect(replySpy.mock.calls[1][0].effectiveQuestion).toBe(queueQuestion);
+
+      const third = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: "is there anything else that you suggest?" });
+      expect(third.status).toBe(201);
+      expect(replySpy.mock.calls[2][0].effectiveQuestion).toBe(queueQuestion);
+      expect(replySpy).toHaveBeenCalledTimes(3);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
   it("resolves an affirmative follow-up to the earlier improvement question", async () => {
     const reportId = await uploadTestReport(app);
     const conversationId = await createTestConversation(app, reportId);

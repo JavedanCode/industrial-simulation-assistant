@@ -119,6 +119,26 @@ function buildResponseRules(question: string): string[] {
   }
 
   if (
+    /\b(?:anything else|anything more|what else|any other|more suggestions?|other ideas|different suggestions?|else can you)\b/.test(
+      text,
+    )
+  ) {
+    rules.push(
+      "The user asked for additional suggestions. Give different, complementary actions from any earlier answer instead of repeating the same list verbatim. Stay grounded in the report and keep it short.",
+    );
+  }
+
+  if (
+    /\b(?:what (?:would|will|happens?|if)|what if|how would|how will|effect of|impact of|would (?:it|that|this) help|if (?:i|we) (?:add|increase|reduce|change|remove))\b/.test(
+      text,
+    )
+  ) {
+    rules.push(
+      "The user asked what would happen after a change. State clearly that the report describes only the current run, then give a short qualitative, report-grounded expectation. Do not invent or calculate new numbers.",
+    );
+  }
+
+  if (
     /\b(?:just|only|summari[sz]e|brief(?:ly)?|short|in one paragraph|in a paragraph|keep it short|actionable|steps|what can (?:i|we) do)\b/.test(
       text,
     )

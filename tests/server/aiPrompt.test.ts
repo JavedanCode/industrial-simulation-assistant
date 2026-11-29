@@ -67,6 +67,27 @@ describe("grounded AI prompt", () => {
     );
   });
 
+  it("adds rules for hypothetical changes and requests for more suggestions", async () => {
+    const hypotheticalInput = await createTestAiInput({
+      question: "what would happen is I add more queues",
+    });
+    const hypotheticalPrompt = buildGroundedPrompt(hypotheticalInput);
+    expect(hypotheticalPrompt.question).toBe(
+      "what would happen is I add more queues",
+    );
+    expect(hypotheticalPrompt.systemInstruction).toContain(
+      "asked what would happen after a change",
+    );
+
+    const moreInput = await createTestAiInput({
+      question: "is there anything else that you suggest for improvement?",
+    });
+    const morePrompt = buildGroundedPrompt(moreInput);
+    expect(morePrompt.systemInstruction).toContain(
+      "asked for additional suggestions",
+    );
+  });
+
   it("keeps actionable summaries focused on the resolved question", async () => {
     const input = await createTestAiInput({
       question: "could you summarize that to just what I can do to improve the model?",

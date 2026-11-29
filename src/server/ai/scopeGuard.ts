@@ -54,7 +54,7 @@ const EXPLICIT_REPORT_REFERENCE =
 /**
  * Ways of pointing at the report without naming it, such as "this information"
  * or "these results". On their own these do not widen scope; they are only used
- * together with an improvement or explanation request.
+ * together with an improvement or hypothetical request.
  */
 const REPORT_CONTEXT_REFERENCE =
   /\b(?:this|that|these|those|the|your|our)\s+(?:information|data|results?|findings?|analysis|numbers?|metrics?|values?|summary)\b/;
@@ -62,9 +62,9 @@ const REPORT_CONTEXT_REFERENCE =
 const REPORT_MODEL_REFERENCE = /\b(?:my|our|the|this)\s+simulation\s+model\b/;
 
 /**
- * Concepts the uploaded report and its analysis actually cover. A plain-language
- * question about one of these may be answered without an explicit "in the
- * report" phrase. General theory ("queueing theory") is deliberately not here.
+ * Concepts the uploaded report and its analysis actually cover. A question
+ * about one of these may be answered without an explicit "in the report" phrase.
+ * General theory ("queueing theory") is deliberately not here.
  */
 const REPORT_CONCEPT_PATTERNS: RegExp[] = [
   /\bqueues?\b/,
@@ -109,10 +109,17 @@ const REPORT_ANALYSIS_INTENT =
 const REPORT_IMPROVEMENT_INTENT =
   /\b(?:improve|improvement(?:s)?|optimi[sz]e|fix|reduce|address|alleviate|speed up|increase capacity|recommend|recommendations?|suggestions?|what can (?:i|we|you) do|how can (?:i|we) (?:use|improve|reduce|fix|address)|streamline|load balanc(?:e|ing)|better)\b/;
 
+const REPORT_HYPOTHETICAL_INTENT =
+  /\b(?:what (?:would|will|happens?|if)|what if|how would|how will|effect of|impact of|would (?:it|that|this) help|if (?:i|we) (?:add|increase|reduce|change|remove))\b/;
+
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
 const FOLLOW_UP_AFFIRMATION =
   /^(?:yes|yeah|yep|yup|sure|please|ok(?:ay)?|go ahead|alright|i (?:do|would|want|need)|that would be (?:great|helpful|nice))\b/;
+const FOLLOW_UP_MORE =
+  /^(?:(?:is|are) there (?:anything|something) else|anything else|what else|any other|do you have (?:any )?(?:other|more|else)|can you (?:suggest|recommend) more|more suggestions?|any more)\b/;
+const META_FOLLOW_UP =
+  /\b(?:that|it|this)\s+(?:is|was|are|were|'s)\s+(?:related|about)\b|\brelated to the report\b|\babout the report\b/;
 const FOLLOW_UP_REQUEST =
   /^(?:(?:could|can|would|will|please)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b|\b(?:explain|rephrase|reword|simplify|clarify|elaborate|expand)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b)/;
 const FOLLOW_UP_PRONOUN =
@@ -180,10 +187,14 @@ function mentionsReportAnchor(question: string, anchors: string[]): boolean {
   });
 }
 
+function mentionsReportConcept(question: string): boolean {
+  return REPORT_CONCEPT_PATTERNS.some((pattern) => pattern.test(question));
+}
+
 /**
- * Improvement questions are only allowed when they point back at the uploaded
- * report. "How can I improve my simulation model?" is fine because the chat is
- * about that report; "How can I improve my life?" is not.
+ * Improvement and "what if" questions are only allowed when they point back to
+ * the report. "How can I improve my simulation model?" is fine because the chat
+ * is about that report; "How can I improve my life?" is not.
  */
 function hasReportGrounding(question: string, anchors: string[]): boolean {
   return (
@@ -191,21 +202,56 @@ function hasReportGrounding(question: string, anchors: string[]): boolean {
     REPORT_CONTEXT_REFERENCE.test(question) ||
     REPORT_MODEL_REFERENCE.test(question) ||
     mentionsReportAnchor(question, anchors) ||
-    REPORT_CONCEPT_PATTERNS.some((pattern) => pattern.test(question)) ||
+    mentionsReportConcept(question) ||
     REPORT_MEASURE_TERMS.test(question)
   );
 }
 
-function isFollowUp(question: string): boolean {
+/**
+ * A substantive question must be answered on its own, even if it starts like a
+ * follow-up. Otherwise "what about the queue?" or "what if I add more queues?"
+ * would silently reuse the previous question and repeat the same answer.
+ */
+function hasSubstantiveIntent(question: string, anchors: string[]): boolean {
+  return (
+    EXPLICIT_REPORT_REFERENCE.test(question) ||
+    mentionsReportAnchor(question, anchors) ||
+    mentionsReportConcept(question) ||
+    REPORT_MEASURE_TERMS.test(question) ||
+    REPORT_ANALYSIS_INTENT.test(question) ||
+    (REPORT_IMPROVEMENT_INTENT.test(question) &&
+      hasReportGrounding(question, anchors)) ||
+    (REPORT_HYPOTHETICAL_INTENT.test(question) &&
+      hasReportGrounding(question, anchors))
+  );
+}
+
+/**
+ * Pure acknowledgements ("yes"), requests for more, and meta statements
+ * ("that's related to the report") always reuse the previous question. Other
+ * follow-ups only do so when they add no report content of their own.
+ */
+function needsFollowUpResolution(
+  question: string,
+  substantive: boolean,
+): boolean {
   if (
-    FOLLOW_UP_START.test(question) ||
     FOLLOW_UP_AFFIRMATION.test(question) ||
-    FOLLOW_UP_REQUEST.test(question)
+    FOLLOW_UP_MORE.test(question) ||
+    META_FOLLOW_UP.test(question)
   ) {
     return true;
   }
 
-  return question.split(" ").length <= 8 && FOLLOW_UP_PRONOUN.test(question);
+  if (substantive) {
+    return false;
+  }
+
+  return (
+    FOLLOW_UP_START.test(question) ||
+    FOLLOW_UP_REQUEST.test(question) ||
+    (question.split(" ").length <= 8 && FOLLOW_UP_PRONOUN.test(question))
+  );
 }
 
 function allow(question: string): ScopeDecision {
@@ -218,8 +264,9 @@ function refuse(reason: ScopeRefusalReason): ScopeDecision {
 
 /**
  * Find the most recent earlier user message that was in scope and reuse it as
- * the question sent to the provider. A "simpler"/"more detail" request changes
- * how the answer is phrased, not which report question is being answered.
+ * the question sent to the provider. A "simpler"/"more detail"/"anything else"
+ * request changes how the answer is phrased, not which report question is being
+ * answered.
  */
 function resolveFollowUp(
   input: ScopeInput,
@@ -286,35 +333,14 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("off-topic");
   }
 
-  if (isFollowUp(question)) {
+  const anchors = collectReportAnchors(input);
+  const substantive = hasSubstantiveIntent(question, anchors);
+
+  if (needsFollowUpResolution(question, substantive)) {
     return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");
   }
 
-  const explicitlyScoped = EXPLICIT_REPORT_REFERENCE.test(question);
-  const anchors = collectReportAnchors(input);
-
-  if (explicitlyScoped || mentionsReportAnchor(question, anchors)) {
-    return allow(input.question);
-  }
-
-  if (
-    DEFINITION_REQUEST.test(question) &&
-    REPORT_CONCEPT_PATTERNS.some((pattern) => pattern.test(question))
-  ) {
-    return allow(input.question);
-  }
-
-  if (
-    REPORT_MEASURE_TERMS.test(question) ||
-    REPORT_ANALYSIS_INTENT.test(question)
-  ) {
-    return allow(input.question);
-  }
-
-  if (
-    REPORT_IMPROVEMENT_INTENT.test(question) &&
-    hasReportGrounding(question, anchors)
-  ) {
+  if (substantive) {
     return allow(input.question);
   }
 
