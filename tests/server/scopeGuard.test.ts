@@ -73,6 +73,51 @@ describe("report-grounded scope guard", () => {
     });
   });
 
+  it("allows one-extra and numbered method requests", async () => {
+    const questions = [
+      "Could you tell me one extra method for improving my model.",
+      "Could you tell me a 5th method for solving the bottleneck in the report?",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("keeps a short extra-method request on the in-scope topic", async () => {
+    const question = "Could you tell me one more method?";
+    const input = await createTestAiInput({
+      question,
+      history: [
+        {
+          role: "user",
+          content: "name the bottlenecks and give me 3 methods for improving them",
+        },
+        { role: "assistant", content: "Three report-grounded methods." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: question,
+    });
+  });
+
+  it("allows a number-only count question grounded in the report", async () => {
+    const question =
+      "Without citing the methods themselves, how many general solutions are there for the bottleneck problem in my model. Just give me a number.";
+    const input = await createTestAiInput({ question });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: question,
+    });
+  });
+
   it("keeps substantive follow-ups as their own questions", async () => {
     const earlierQuestion = "What are the bottlenecks and how can I improve them?";
     const history = [

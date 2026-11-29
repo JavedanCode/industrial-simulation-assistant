@@ -22,7 +22,11 @@ import type {
   ConversationMessage,
 } from "../storage/types.js";
 
-const MAX_HISTORY_MESSAGES = 8;
+/**
+ * Keep enough turns for follow-ups such as "one extra method" or "a 5th
+ * method": the model needs the earlier suggestions to avoid repeating them.
+ */
+const MAX_HISTORY_MESSAGES = 20;
 const MAX_TITLE_LENGTH = 60;
 
 function createTitleFromMessage(content: string): string {

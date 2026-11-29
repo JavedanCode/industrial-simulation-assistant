@@ -59,7 +59,8 @@ const EXPLICIT_REPORT_REFERENCE =
 const REPORT_CONTEXT_REFERENCE =
   /\b(?:this|that|these|those|the|your|our)\s+(?:information|data|results?|findings?|analysis|numbers?|metrics?|values?|summary)\b/;
 
-const REPORT_MODEL_REFERENCE = /\b(?:my|our|the|this)\s+simulation\s+model\b/;
+const REPORT_MODEL_REFERENCE =
+  /\b(?:my|our|the|this)\s+(?:simulation\s+)?model\b/;
 
 /**
  * Concepts the uploaded report and its analysis actually cover. A question
@@ -111,6 +112,14 @@ const REPORT_IMPROVEMENT_INTENT =
 
 const REPORT_HYPOTHETICAL_INTENT =
   /\b(?:what (?:would|will|happens?|if)|what if|how would|how will|effect of|impact of|would (?:it|that|this) help|if (?:i|we) (?:add|increase|reduce|change|remove))\b/;
+
+/**
+ * Requests for a further or numbered suggestion ("one extra method", "a 5th
+ * method"). These must reach the provider as their own question, otherwise the
+ * model sees the earlier request again and repeats its first answer.
+ */
+const ADDITIONAL_METHOD_REQUEST =
+  /\b(?:one (?:extra|more|additional|other) method|another method|\d+(?:st|nd|rd|th)\s+(?:method|solution|suggestion|idea|way)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+method|(?:extra|additional|another|different)\s+(?:method|solution|suggestion|idea|way)|one more (?:solution|suggestion|idea|way))\b/;
 
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
@@ -234,7 +243,14 @@ function hasSubstantiveIntent(question: string, anchors: string[]): boolean {
 function needsFollowUpResolution(
   question: string,
   substantive: boolean,
+  additionalMethod: boolean,
 ): boolean {
+  // "One extra method" / "a 5th method" is a new request, not a rephrasing of
+  // the earlier one. It must stay visible to the prompt builder.
+  if (additionalMethod) {
+    return false;
+  }
+
   if (
     FOLLOW_UP_AFFIRMATION.test(question) ||
     FOLLOW_UP_MORE.test(question) ||
@@ -314,6 +330,30 @@ export function evaluateQuestionScope(input: ScopeInput): ScopeDecision {
   return evaluate(input, new Set<string>());
 }
 
+/**
+ * A short "one more method" request has no report words of its own, but it is
+ * still in scope when an earlier user message was about this report.
+ */
+function hasEarlierInScopeQuestion(input: ScopeInput): boolean {
+  for (let index = input.history.length - 1; index >= 0; index -= 1) {
+    if (input.history[index].role !== "user") {
+      continue;
+    }
+
+    const decision = evaluateQuestionScope({
+      ...input,
+      question: input.history[index].content,
+      history: input.history.slice(0, index),
+    });
+
+    if (decision.allowed) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
 export function isQuestionInScope(input: ScopeInput): boolean {
   return evaluateQuestionScope(input).allowed;
 }
@@ -334,9 +374,14 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
   }
 
   const anchors = collectReportAnchors(input);
-  const substantive = hasSubstantiveIntent(question, anchors);
+  const additionalMethod = ADDITIONAL_METHOD_REQUEST.test(question);
+  const groundedAdditionalMethod =
+    additionalMethod &&
+    (hasReportGrounding(question, anchors) || hasEarlierInScopeQuestion(input));
+  const substantive =
+    hasSubstantiveIntent(question, anchors) || groundedAdditionalMethod;
 
-  if (needsFollowUpResolution(question, substantive)) {
+  if (needsFollowUpResolution(question, substantive, additionalMethod)) {
     return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");
   }
 

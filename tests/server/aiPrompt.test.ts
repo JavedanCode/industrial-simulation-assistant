@@ -88,6 +88,34 @@ describe("grounded AI prompt", () => {
     );
   });
 
+  it("adds rules for numbered methods and number-only answers", async () => {
+    const nthInput = await createTestAiInput({
+      question:
+        "Could you tell me a 5th method for solving the bottleneck in the report?",
+    });
+    const nthPrompt = buildGroundedPrompt(nthInput);
+    expect(nthPrompt.question).toBe(
+      "Could you tell me a 5th method for solving the bottleneck in the report?",
+    );
+    expect(nthPrompt.systemInstruction).toContain(
+      "asked for one additional or numbered method",
+    );
+    expect(nthPrompt.systemInstruction).toContain("not a hard cap");
+
+    const countInput = await createTestAiInput({
+      question:
+        "Without citing the methods themselves, how many general solutions are there for the bottleneck problem in my model. Just give me a number.",
+    });
+    const countPrompt = buildGroundedPrompt(countInput);
+    expect(countPrompt.systemInstruction).toContain(
+      "asked for a number only",
+    );
+    expect(countPrompt.systemInstruction).toContain("exactly one digit");
+    expect(countPrompt.systemInstruction).not.toContain(
+      "asked for only the useful part",
+    );
+  });
+
   it("keeps actionable summaries focused on the resolved question", async () => {
     const input = await createTestAiInput({
       question: "could you summarize that to just what I can do to improve the model?",

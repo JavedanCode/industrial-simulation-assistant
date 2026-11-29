@@ -139,6 +139,58 @@ describe("conversations", () => {
     }
   });
 
+  it("sends a numbered method request as its own question", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const firstQuestion =
+      "name the bottlenecks and give me 3 methods for improving them";
+    const nthQuestion =
+      "Could you tell me a 5th method for solving the bottleneck in the report?";
+
+    try {
+      const first = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: firstQuestion });
+      expect(first.status).toBe(201);
+
+      const second = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: nthQuestion });
+      expect(second.status).toBe(201);
+      expect(second.body.assistantMessage.content).toContain(
+        `You asked: "${nthQuestion}".`,
+      );
+      expect(replySpy).toHaveBeenCalledTimes(2);
+      expect(replySpy.mock.calls[1][0].effectiveQuestion).toBe(nthQuestion);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
+  it("keeps enough history for earlier methods to stay visible", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const endpoint = `/api/conversations/${conversationId}/messages`;
+
+    try {
+      // 11 user/assistant pairs; the provider should still see the last 20
+      // messages rather than only the last 8.
+      for (let turn = 0; turn < 11; turn += 1) {
+        const response = await request(app)
+          .post(endpoint)
+          .send({ content: "Which resource is the bottleneck?" });
+        expect(response.status).toBe(201);
+      }
+
+      expect(replySpy).toHaveBeenCalledTimes(11);
+      expect(replySpy.mock.calls[10][0].history).toHaveLength(20);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
   it("resolves an affirmative follow-up to the earlier improvement question", async () => {
     const reportId = await uploadTestReport(app);
     const conversationId = await createTestConversation(app, reportId);
