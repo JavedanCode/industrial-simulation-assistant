@@ -116,6 +116,26 @@ describe("grounded AI prompt", () => {
     );
   });
 
+  it("asks for an explanation instead of repeating an earlier answer", async () => {
+    const whyInput = await createTestAiInput({ question: "Why 3" });
+    const whyPrompt = buildGroundedPrompt(whyInput);
+    expect(whyPrompt.systemInstruction).toContain(
+      "asking about or challenging an earlier answer",
+    );
+    expect(whyPrompt.systemInstruction).toContain(
+      "Never repeat an earlier reply verbatim",
+    );
+    expect(whyPrompt.systemInstruction).not.toContain("asked for a number only");
+
+    const pushbackInput = await createTestAiInput({
+      question: "But you gave me 5 solutions before.",
+    });
+    const pushbackPrompt = buildGroundedPrompt(pushbackInput);
+    expect(pushbackPrompt.systemInstruction).toContain(
+      "asking about or challenging an earlier answer",
+    );
+  });
+
   it("keeps actionable summaries focused on the resolved question", async () => {
     const input = await createTestAiInput({
       question: "could you summarize that to just what I can do to improve the model?",

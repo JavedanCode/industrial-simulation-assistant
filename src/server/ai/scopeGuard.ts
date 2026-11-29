@@ -121,6 +121,15 @@ const REPORT_HYPOTHETICAL_INTENT =
 const ADDITIONAL_METHOD_REQUEST =
   /\b(?:one (?:extra|more|additional|other) method|another method|\d+(?:st|nd|rd|th)\s+(?:method|solution|suggestion|idea|way)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+method|(?:extra|additional|another|different)\s+(?:method|solution|suggestion|idea|way)|one more (?:solution|suggestion|idea|way))\b/;
 
+/**
+ * Questions about an earlier reply ("Why 3", "But you gave me 5 solutions
+ * before"). They are in scope when the conversation already contains a report
+ * question, but they must keep their own wording so the model explains the
+ * earlier answer instead of repeating it.
+ */
+const ANSWER_CLARIFICATION_REQUEST =
+  /\b(?:why\s+(?:(?:is|are|was|were|do|did|does)\s+)?(?:it|that|this|the number|the answer|the count|the result|\d+)|why\s+(?:did|do|would|could)\s+you\s+(?:say|give|answer|tell|count)|how\s+did\s+you\s+(?:get|arrive at|count|calculate)|what\s+do\s+you\s+mean(?:\s+by|\s+with)?|what\s+does\s+that\s+mean|but\s+you\s+(?:said|gave|answered|told|counted)|you\s+(?:said|gave|answered|told)\s+me|(?:that|this|it)\s+(?:is|was|are|were|'s)\s+not|you\s+already|can\s+you\s+explain\s+(?:the number|the answer|that number|this number)|explain\s+(?:the number|the answer|that number|this number)|i\s+don't\s+understand)\b/;
+
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
 const FOLLOW_UP_AFFIRMATION =
@@ -244,10 +253,13 @@ function needsFollowUpResolution(
   question: string,
   substantive: boolean,
   additionalMethod: boolean,
+  clarification: boolean,
 ): boolean {
-  // "One extra method" / "a 5th method" is a new request, not a rephrasing of
-  // the earlier one. It must stay visible to the prompt builder.
-  if (additionalMethod) {
+  // "One extra method", "a 5th method", and challenges to an earlier answer
+  // ("Why 3", "But you gave me 5 solutions before") are new requests. They must
+  // stay visible to the prompt builder instead of being replaced by the last
+  // in-scope question.
+  if (additionalMethod || clarification) {
     return false;
   }
 
@@ -375,13 +387,24 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
 
   const anchors = collectReportAnchors(input);
   const additionalMethod = ADDITIONAL_METHOD_REQUEST.test(question);
-  const groundedAdditionalMethod =
-    additionalMethod &&
-    (hasReportGrounding(question, anchors) || hasEarlierInScopeQuestion(input));
+  const clarification = ANSWER_CLARIFICATION_REQUEST.test(question);
+  const hasScopeFromHistory = () =>
+    hasReportGrounding(question, anchors) || hasEarlierInScopeQuestion(input);
+  const groundedAdditionalMethod = additionalMethod && hasScopeFromHistory();
+  const groundedClarification = clarification && hasScopeFromHistory();
   const substantive =
-    hasSubstantiveIntent(question, anchors) || groundedAdditionalMethod;
+    hasSubstantiveIntent(question, anchors) ||
+    groundedAdditionalMethod ||
+    groundedClarification;
 
-  if (needsFollowUpResolution(question, substantive, additionalMethod)) {
+  if (
+    needsFollowUpResolution(
+      question,
+      substantive,
+      additionalMethod,
+      clarification,
+    )
+  ) {
     return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");
   }
 

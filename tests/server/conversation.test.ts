@@ -168,6 +168,37 @@ describe("conversations", () => {
     }
   });
 
+  it("explains an earlier answer instead of repeating it", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const endpoint = `/api/conversations/${conversationId}/messages`;
+    const questions = [
+      "give me 5 solutions to the bottleneck problem in my model",
+      "Aside from those solutions what would you say is the number of general solutions to the bottleneck problem in my model. Just give me a number without citing the methods.",
+      "But you gave me 5 solutions before.",
+      "Why 3",
+    ];
+
+    try {
+      for (const question of questions) {
+        const response = await request(app)
+          .post(endpoint)
+          .send({ content: question });
+        expect(response.status).toBe(201);
+        expect(response.body.assistantMessage.content).not.toContain(
+          REPORT_ONLY_REFUSAL,
+        );
+      }
+
+      expect(replySpy).toHaveBeenCalledTimes(4);
+      expect(replySpy.mock.calls[2][0].effectiveQuestion).toBe(questions[2]);
+      expect(replySpy.mock.calls[3][0].effectiveQuestion).toBe(questions[3]);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
   it("keeps enough history for earlier methods to stay visible", async () => {
     const reportId = await uploadTestReport(app);
     const conversationId = await createTestConversation(app, reportId);

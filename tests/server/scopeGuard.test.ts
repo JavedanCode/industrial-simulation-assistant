@@ -118,6 +118,49 @@ describe("report-grounded scope guard", () => {
     });
   });
 
+  it("keeps challenges to an earlier answer as their own questions", async () => {
+    const history = [
+      {
+        role: "user" as const,
+        content: "give me 5 solutions to the bottleneck problem in my model",
+      },
+      { role: "assistant" as const, content: "Five concrete methods." },
+      {
+        role: "user" as const,
+        content:
+          "Aside from those solutions what would you say is the number of general solutions to the bottleneck problem in my model. Just give me a number without citing the methods.",
+      },
+      { role: "assistant" as const, content: "3" },
+    ];
+    const questions = ["But you gave me 5 solutions before.", "Why 3"];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question, history });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("refuses unrelated why-questions even after an in-scope answer", async () => {
+    const input = await createTestAiInput({
+      question: "Why do birds fly?",
+      history: [
+        {
+          role: "user",
+          content: "Which resource is the bottleneck?",
+        },
+        { role: "assistant", content: "Assembler has the highest utilization." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: false,
+      reason: "off-topic",
+    });
+  });
+
   it("keeps substantive follow-ups as their own questions", async () => {
     const earlierQuestion = "What are the bottlenecks and how can I improve them?";
     const history = [
