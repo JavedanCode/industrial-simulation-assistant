@@ -179,12 +179,18 @@ async function generateConversationReply(
 
   // Clear out-of-scope requests are refused before any provider call. The
   // refusal is stored like a normal assistant reply so the mobile chat shows a
-  // usable answer instead of an error.
-  if (!evaluateQuestionScope(aiInput).allowed) {
+  // usable answer instead of an error. In-scope requests carry the resolved
+  // question so follow-ups stay anchored to the earlier report question.
+  const scope = evaluateQuestionScope(aiInput);
+
+  if (!scope.allowed) {
     reply = REPORT_ONLY_REFUSAL;
   } else {
     try {
-      reply = await getAiProvider().generateReply(aiInput);
+      reply = await getAiProvider().generateReply({
+        ...aiInput,
+        effectiveQuestion: scope.effectiveQuestion,
+      });
     } catch (error) {
       if (error instanceof AppError) {
         throw error;

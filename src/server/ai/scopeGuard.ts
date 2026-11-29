@@ -16,7 +16,11 @@ export type ScopeRefusalReason =
   | "unsupported-follow-up";
 
 export type ScopeDecision =
-  | { allowed: true }
+  | {
+      allowed: true;
+      /** The report-grounded question the provider should answer. */
+      effectiveQuestion: string;
+    }
   | { allowed: false; reason: ScopeRefusalReason };
 
 type ScopeInput = Pick<
@@ -48,15 +52,43 @@ const EXPLICIT_REPORT_REFERENCE =
   /\b(?:this|the|your|our|uploaded|attached|selected|current|saved)\s+(?:simulation\s+)?(?:report|workbook|file|analysis)\b|\b(?:report|workbook|analysis)\s*(?:'s)?\s*(?:data|results?|summary|metrics?|tables?|values?|says?|shows?|contains?|includes?|lists?|records?|indicates?)\b|\baccording to the report\b/;
 
 /**
- * Concepts that are still about report data when asked as a definition.
- * Bare general concepts such as "utilization" or "queue" are intentionally
- * excluded: those must be tied to the report with a name or an explicit phrase.
+ * Concepts the uploaded report and its analysis actually cover. A plain-language
+ * question about one of these may be answered without an explicit "in the
+ * report" phrase. General theory ("queueing theory") is deliberately not here.
  */
-const DEFINITION_EXEMPT_TERMS =
-  /\b(?:bottleneck(?:s)?|replication(?:s)?|confidence interval|half[- ]?width|run date|time unit|project name|warning(?:s)?|average(?:s)?|minimum|maximum|waiting time|number (?:busy|seized|waiting|in|out))\b/;
+const REPORT_CONCEPT_PATTERNS: RegExp[] = [
+  /\bqueues?\b/,
+  /\bresources?\b/,
+  /\bentity\b|\bentities\b/,
+  /\butili[sz](?:ation|ed)\b/,
+  /\bbottlenecks?\b/,
+  /\breplications?\b/,
+  /\bconfidence intervals?\b/,
+  /\bhalf[- ]?widths?\b/,
+  /\b(?:average )?number waiting\b/,
+  /\bwaiting times?\b/,
+  /\bnumber busy\b/,
+  /\bnumber seized\b/,
+  /\bnumber scheduled\b/,
+  /\bnumber in\b|\bnumber out\b/,
+  /\bwip\b|\bwork in process\b/,
+  /\btotal time\b/,
+  /\bwait time\b/,
+  /\bvalue[- ]added time\b/,
+  /\bnon[- ]value[- ]added time\b/,
+  /\btransfer time\b/,
+  /\bthroughput\b/,
+  /\btime units?\b/,
+  /\brun date\b/,
+  /\bproject name\b/,
+  /\bwarnings?\b/,
+  /\bmetrics?\b/,
+  /\bstatistics?\b/,
+  /\bscheduled\b/,
+];
 
 const DEFINITION_REQUEST =
-  /^(?:what is|what are|define|explain|describe|tell me about|how does|how is|what does\b.+\bmean)\b/;
+  /^(?:what is|what are|what does\b.+\b(?:mean|represent|stand for)\b|define|explain|describe|tell me about|how does|how is)\b/;
 
 const REPORT_MEASURE_TERMS =
   /\b(?:bottleneck(?:s)?|replication(?:s)?|confidence interval|half[- ]?width|utili[sz]ation|average(?:s)?|minimum|maximum|waiting time|number (?:busy|seized|waiting|in|out)|wip|total time|value[- ]added time|non[- ]value[- ]added time|transfer time|metric(?:s)?|warning(?:s)?|run date|time unit|project name)\b/;
@@ -66,6 +98,8 @@ const REPORT_ANALYSIS_INTENT =
 
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
+const FOLLOW_UP_REQUEST =
+  /^(?:(?:could|can|would|will|please)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b|\b(?:explain|rephrase|reword|simplify|clarify|elaborate|expand)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b)/;
 const FOLLOW_UP_PRONOUN =
   /\b(?:it|that|this|they|them|there|same|above|previous|earlier)\b/;
 
@@ -132,13 +166,15 @@ function mentionsReportAnchor(question: string, anchors: string[]): boolean {
 }
 
 function isFollowUp(question: string): boolean {
-  if (FOLLOW_UP_START.test(question)) {
+  if (FOLLOW_UP_START.test(question) || FOLLOW_UP_REQUEST.test(question)) {
     return true;
   }
 
-  return (
-    question.split(" ").length <= 8 && FOLLOW_UP_PRONOUN.test(question)
-  );
+  return question.split(" ").length <= 8 && FOLLOW_UP_PRONOUN.test(question);
+}
+
+function allow(question: string): ScopeDecision {
+  return { allowed: true, effectiveQuestion: question.trim() };
 }
 
 function refuse(reason: ScopeRefusalReason): ScopeDecision {
@@ -146,7 +182,47 @@ function refuse(reason: ScopeRefusalReason): ScopeDecision {
 }
 
 /**
- * Decide whether a message may be sent to the selected AI provider.
+ * Find the most recent earlier user message that was in scope and reuse it as
+ * the question sent to the provider. A "simpler"/"more detail" request changes
+ * how the answer is phrased, not which report question is being answered.
+ */
+function resolveFollowUp(
+  input: ScopeInput,
+  visited: Set<string>,
+): ScopeDecision | null {
+  const current = normalizeText(input.question);
+
+  if (visited.has(current)) {
+    return null;
+  }
+  visited.add(current);
+
+  for (let index = input.history.length - 1; index >= 0; index -= 1) {
+    if (input.history[index].role !== "user") {
+      continue;
+    }
+
+    const previous = input.history[index];
+    const decision = evaluate(
+      {
+        ...input,
+        question: previous.content,
+        history: input.history.slice(0, index),
+      },
+      visited,
+    );
+
+    if (decision.allowed) {
+      return decision;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Decide whether a message may be sent to the selected AI provider and which
+ * question the provider should actually answer.
  *
  * This is a deterministic, conservative gate for clear violations. It is not a
  * security boundary: the hardened prompt is the second layer, and the backend
@@ -175,48 +251,33 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("off-topic");
   }
 
+  if (isFollowUp(question)) {
+    return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");
+  }
+
   const explicitlyScoped = EXPLICIT_REPORT_REFERENCE.test(question);
   const anchors = collectReportAnchors(input);
 
   if (explicitlyScoped || mentionsReportAnchor(question, anchors)) {
-    return { allowed: true };
+    return allow(input.question);
   }
 
   if (
     DEFINITION_REQUEST.test(question) &&
-    !DEFINITION_EXEMPT_TERMS.test(question)
+    REPORT_CONCEPT_PATTERNS.some((pattern) => pattern.test(question))
   ) {
-    return refuse("general-knowledge");
+    return allow(input.question);
   }
 
   if (
     REPORT_MEASURE_TERMS.test(question) ||
     REPORT_ANALYSIS_INTENT.test(question)
   ) {
-    return { allowed: true };
+    return allow(input.question);
   }
 
-  if (isFollowUp(question)) {
-    const previousUserMessage = [...input.history]
-      .reverse()
-      .find((message) => message.role === "user");
-
-    if (
-      previousUserMessage &&
-      !visited.has(normalizeText(previousUserMessage.content))
-    ) {
-      visited.add(question);
-      const previousDecision = evaluate(
-        { ...input, question: previousUserMessage.content, history: [] },
-        visited,
-      );
-
-      return previousDecision.allowed
-        ? { allowed: true }
-        : refuse("unsupported-follow-up");
-    }
-
-    return refuse("unsupported-follow-up");
+  if (DEFINITION_REQUEST.test(question)) {
+    return refuse("general-knowledge");
   }
 
   return refuse("off-topic");

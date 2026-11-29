@@ -9,7 +9,13 @@ export interface AiHistoryMessage {
 }
 
 export interface AiGenerationInput {
+  /** The message the user just sent; kept for history and the mock provider. */
   question: string;
+  /**
+   * The report-grounded question resolved by the scope gate. Follow-ups such as
+   * "explain that more simply" reuse the earlier in-scope question here.
+   */
+  effectiveQuestion?: string;
   report: NormalizedReport;
   semantics: ReportSemanticSummary;
   insights: ReportInsights;

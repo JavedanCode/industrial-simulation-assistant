@@ -76,6 +76,36 @@ describe("conversations", () => {
     );
   });
 
+  it("resolves an explanation follow-up before calling the provider", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const previousQuestion = "what does average number waiting mean?";
+    const followUp =
+      "could you explain that like you're explaining it to a 5 year old";
+
+    try {
+      const first = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: previousQuestion });
+      expect(first.status).toBe(201);
+
+      const second = await request(app)
+        .post(`/api/conversations/${conversationId}/messages`)
+        .send({ content: followUp });
+
+      expect(second.status).toBe(201);
+      expect(second.body.userMessage.content).toBe(followUp);
+      expect(second.body.assistantMessage.content).toContain(
+        `You asked: "${previousQuestion}".`,
+      );
+      expect(replySpy).toHaveBeenCalledTimes(2);
+      expect(replySpy.mock.calls[1][0].effectiveQuestion).toBe(previousQuestion);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
   it("stores a deterministic refusal without calling the provider for off-topic messages", async () => {
     const reportId = await uploadTestReport(app);
     const conversationId = await createTestConversation(app, reportId);

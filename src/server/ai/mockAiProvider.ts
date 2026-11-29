@@ -41,7 +41,8 @@ export const mockAiProvider: AiProvider = {
   name: "mock",
 
   async generateReply(input: AiGenerationInput): Promise<string> {
-    const { question, report, semantics, insights } = input;
+    const { report, semantics, insights } = input;
+    const question = input.effectiveQuestion?.trim() || input.question;
     const projectName = semantics.projectName ?? "This report";
     const replicationCount = semantics.declaredReplicationCount;
     const topStatistic = findHighestAverageStatistic(

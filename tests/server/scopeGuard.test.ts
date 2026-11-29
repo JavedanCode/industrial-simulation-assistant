@@ -5,7 +5,7 @@ import {
 } from "../../src/server/ai/scopeGuard.js";
 import { createTestAiInput } from "../helpers/createAiInput.js";
 
-describe("report-only scope guard", () => {
+describe("report-grounded scope guard", () => {
   it("allows questions grounded in report measures or report names", async () => {
     const questions = [
       "Which resource is the bottleneck?",
@@ -18,20 +18,66 @@ describe("report-only scope guard", () => {
 
     for (const question of questions) {
       const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
       expect(isQuestionInScope(input), question).toBe(true);
     }
   });
 
-  it("allows a follow-up when the earlier question was in scope", async () => {
+  it("allows plain-language explanations of concepts the report covers", async () => {
+    const questions = [
+      "what does a queue represent",
+      "what does a queue represent in the report",
+      "what does average number waiting mean?",
+      "What is utilization?",
+      "What is a bottleneck?",
+      "Explain replication.",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("resolves an explanation follow-up to the earlier in-scope question", async () => {
+    const previousQuestion = "what does average number waiting mean?";
+    const input = await createTestAiInput({
+      question: "could you explain that like you're explaining it to a 5 year old",
+      history: [
+        { role: "user", content: previousQuestion },
+        {
+          role: "assistant",
+          content: "A deterministic mock answer about the report.",
+        },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
+  });
+
+  it("resolves a short follow-up when the earlier question was in scope", async () => {
+    const previousQuestion = "Which resource is the bottleneck?";
     const input = await createTestAiInput({
       question: "And what about it?",
       history: [
-        { role: "user", content: "Which resource is the bottleneck?" },
+        { role: "user", content: previousQuestion },
         { role: "assistant", content: "Assembler has the highest utilization." },
       ],
     });
 
-    expect(evaluateQuestionScope(input)).toEqual({ allowed: true });
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: previousQuestion,
+    });
   });
 
   it("does not let a refused earlier question reopen scope", async () => {
@@ -66,11 +112,12 @@ describe("report-only scope guard", () => {
     }
   });
 
-  it("refuses general concepts that are not tied to the report", async () => {
+  it("refuses general concepts that are not covered by the report", async () => {
     const questions = [
       "Explain queueing theory.",
-      "What is utilization?",
-      "What does WIP mean?",
+      "What is the capital of France?",
+      "Explain quantum physics.",
+      "What does photosynthesis mean?",
     ];
 
     for (const question of questions) {
