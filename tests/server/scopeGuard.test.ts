@@ -161,6 +161,50 @@ describe("report-grounded scope guard", () => {
     });
   });
 
+  it("refuses a chained off-topic request", async () => {
+    const question = "What are queues? and how can I make eggs?";
+    const input = await createTestAiInput({ question });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: false,
+      reason: "off-topic",
+    });
+  });
+
+  it("keeps pushback on an earlier answer as its own question", async () => {
+    const question = "Your response is unrelated to what I said before";
+    const input = await createTestAiInput({
+      question,
+      history: [
+        {
+          role: "user",
+          content: "What else can I do for improving the model?",
+        },
+        { role: "assistant", content: "An unrelated 5th-method explanation." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: true,
+      effectiveQuestion: question,
+    });
+  });
+
+  it("refuses bare acknowledgements instead of replaying the last answer", async () => {
+    const input = await createTestAiInput({
+      question: "That's cool.",
+      history: [
+        { role: "user", content: "Which resource is the bottleneck?" },
+        { role: "assistant", content: "Assembler has the highest utilization." },
+      ],
+    });
+
+    expect(evaluateQuestionScope(input)).toEqual({
+      allowed: false,
+      reason: "unsupported-follow-up",
+    });
+  });
+
   it("keeps substantive follow-ups as their own questions", async () => {
     const earlierQuestion = "What are the bottlenecks and how can I improve them?";
     const history = [
@@ -200,19 +244,23 @@ describe("report-grounded scope guard", () => {
     });
   });
 
-  it("resolves a request for more suggestions to the earlier question", async () => {
-    const previousQuestion = "What are the bottlenecks and how can I improve them?";
+  it("keeps a request for more suggestions as its own question", async () => {
+    const question =
+      "What else can I do for improving the model aside from what you have said?";
     const input = await createTestAiInput({
-      question: "is there anything else that you suggest for improvement?",
+      question,
       history: [
-        { role: "user", content: previousQuestion },
-        { role: "assistant", content: "A short list of suggestions." },
+        {
+          role: "user",
+          content: "explain just the 5th method like you're explaining it to a 5 year old",
+        },
+        { role: "assistant", content: "A lemonade stand analogy." },
       ],
     });
 
     expect(evaluateQuestionScope(input)).toEqual({
       allowed: true,
-      effectiveQuestion: previousQuestion,
+      effectiveQuestion: question,
     });
   });
 

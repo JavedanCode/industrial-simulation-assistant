@@ -43,10 +43,29 @@ const INSTRUCTION_OVERRIDE_PATTERNS: RegExp[] = [
 ];
 
 const OFF_TOPIC_PATTERNS: RegExp[] = [
-  /\b(?:weather|forecast|sports?|football|basketball|recipe|cook(?:ing)?|movie|music|celebrity|news|stock(?:s)?|crypto|medical|legal|doctor|therapist|homework|exam|translate|translation|poem|story|joke|python|javascript|java|c\+\+|sql)\b/,
+  /\b(?:weather|forecast|sports?|football|basketball|recipe|cook(?:ing|ed)?|movie|music|celebrity|news|stock(?:s)?|crypto|medical|legal|doctor|therapist|homework|exam|translate|translation|poem|story|joke|python|javascript|java|c\+\+|sql)\b/,
+  /\b(?:eggs?|omelet(?:te)?|pancakes?|breakfast|lunch|dinner|meal|bake|fry|boil|soup|salad|pizza|pasta)\b/,
   /\b(?:solve|calculate)\b.{0,40}\b(?:equation|integral|derivative|probability)\b/,
   /^[\d\s.+\-*/xX=?]+$/,
 ];
+
+/**
+ * A message can hide an unrelated request after a report question, for example
+ * "what are queues and how can I make eggs?". Each clause is checked for a clear
+ * violation; one bad clause refuses the whole message. We only look for clear
+ * violations here, so anaphoric clauses such as "and how can I improve them?"
+ * are not rejected for lacking their own report words.
+ */
+function hasDisallowedClause(question: string): boolean {
+  const clauses = question
+    .split(/[;?]|\s+\b(?:and|also|plus|as well as)\b\s+/u)
+    .map((clause) => clause.trim())
+    .filter((clause) => clause.length > 0);
+
+  return clauses.some((clause) =>
+    OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(clause)),
+  );
+}
 
 const EXPLICIT_REPORT_REFERENCE =
   /\b(?:this|the|your|our|uploaded|attached|selected|current|saved)\s+(?:simulation\s+)?(?:report|workbook|file|analysis)\b|\b(?:report|workbook|analysis)\s*(?:'s)?\s*(?:data|results?|summary|metrics?|tables?|values?|says?|shows?|contains?|includes?|lists?|records?|indicates?)\b|\baccording to the report\b|\bbased on\s+(?:this|the|your)\s+(?:report|information|data|analysis)\b/;
@@ -128,7 +147,7 @@ const ADDITIONAL_METHOD_REQUEST =
  * earlier answer instead of repeating it.
  */
 const ANSWER_CLARIFICATION_REQUEST =
-  /\b(?:why\s+(?:(?:is|are|was|were|do|did|does)\s+)?(?:it|that|this|the number|the answer|the count|the result|\d+)|why\s+(?:did|do|would|could)\s+you\s+(?:say|give|answer|tell|count)|how\s+did\s+you\s+(?:get|arrive at|count|calculate)|what\s+do\s+you\s+mean(?:\s+by|\s+with)?|what\s+does\s+that\s+mean|but\s+you\s+(?:said|gave|answered|told|counted)|you\s+(?:said|gave|answered|told)\s+me|(?:that|this|it)\s+(?:is|was|are|were|'s)\s+not|you\s+already|can\s+you\s+explain\s+(?:the number|the answer|that number|this number)|explain\s+(?:the number|the answer|that number|this number)|i\s+don't\s+understand)\b/;
+  /\b(?:why\s+(?:(?:is|are|was|were|do|did|does)\s+)?(?:it|that|this|the number|the answer|the count|the result|\d+)|why\s+(?:did|do|would|could)\s+you\s+(?:say|give|answer|tell|count)|how\s+did\s+you\s+(?:get|arrive at|count|calculate)|what\s+do\s+you\s+mean(?:\s+by|\s+with)?|what\s+does\s+that\s+mean|but\s+you\s+(?:said|gave|answered|told|counted)|you\s+(?:said|gave|answered|told)\s+me|(?:that|this|it)\s+(?:is|was|are|were|'s)\s+not|you\s+already|your\s+(?:response|answer|reply)\s+(?:is|was|'s)\s+(?:unrelated|wrong|incorrect|not\s+(?:related|what))|(?:that|this|it)\s+(?:is|was|'s)\s+(?:unrelated|wrong|incorrect|not\s+(?:related|what))|you\s+(?:didn't|did\s+not)\s+(?:answer|respond|understand|get)|not\s+what\s+i\s+(?:asked|said|wanted)|can\s+you\s+explain\s+(?:the number|the answer|that number|this number)|explain\s+(?:the number|the answer|that number|this number)|i\s+don't\s+understand)\b/;
 
 const FOLLOW_UP_START =
   /^(?:and|but|so|also|then|what about|how about|tell me more|more about|same|it|that|this|these|those)\b/;
@@ -142,6 +161,13 @@ const FOLLOW_UP_REQUEST =
   /^(?:(?:could|can|would|will|please)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b|\b(?:explain|rephrase|reword|simplify|clarify|elaborate|expand)\b.{0,60}\b(?:it|that|this|them|there|same|above|previous|earlier)\b)/;
 const FOLLOW_UP_PRONOUN =
   /\b(?:it|that|this|they|them|there|same|above|previous|earlier)\b/;
+
+/**
+ * Bare acknowledgements carry no question. Resolving them to the last in-scope
+ * question makes the assistant replay that answer, so they are refused instead.
+ */
+const PURE_ACKNOWLEDGEMENT =
+  /^(?:(?:that'?s|that is|it'?s|it is)\s+)?(?:cool|nice|great|awesome|ok(?:ay)?|thanks|thank you|got it|i see|understood|alright|good|wow|hmm|fine)[.!]?$/;
 
 function normalizeText(value: string): string {
   return value
@@ -245,29 +271,25 @@ function hasSubstantiveIntent(question: string, anchors: string[]): boolean {
 }
 
 /**
- * Pure acknowledgements ("yes"), requests for more, and meta statements
- * ("that's related to the report") always reuse the previous question. Other
- * follow-ups only do so when they add no report content of their own.
+ * Affirmations ("yes I'd like more guidance") and meta statements ("that's
+ * related to the report") reuse the previous question. Requests with their own
+ * intent stay visible to the prompt builder so the model cannot replay an
+ * earlier answer.
  */
 function needsFollowUpResolution(
   question: string,
   substantive: boolean,
   additionalMethod: boolean,
   clarification: boolean,
+  moreSuggestions: boolean,
 ): boolean {
-  // "One extra method", "a 5th method", and challenges to an earlier answer
-  // ("Why 3", "But you gave me 5 solutions before") are new requests. They must
-  // stay visible to the prompt builder instead of being replaced by the last
-  // in-scope question.
-  if (additionalMethod || clarification) {
+  // "One extra method", "a 5th method", "what else can I do", and challenges to
+  // an earlier answer are new requests, not rephrasings of the last question.
+  if (additionalMethod || clarification || moreSuggestions) {
     return false;
   }
 
-  if (
-    FOLLOW_UP_AFFIRMATION.test(question) ||
-    FOLLOW_UP_MORE.test(question) ||
-    META_FOLLOW_UP.test(question)
-  ) {
+  if (FOLLOW_UP_AFFIRMATION.test(question) || META_FOLLOW_UP.test(question)) {
     return true;
   }
 
@@ -381,21 +403,31 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("instruction-override");
   }
 
-  if (OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(question))) {
+  if (
+    OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(question)) ||
+    hasDisallowedClause(question)
+  ) {
     return refuse("off-topic");
+  }
+
+  if (PURE_ACKNOWLEDGEMENT.test(question)) {
+    return refuse("unsupported-follow-up");
   }
 
   const anchors = collectReportAnchors(input);
   const additionalMethod = ADDITIONAL_METHOD_REQUEST.test(question);
   const clarification = ANSWER_CLARIFICATION_REQUEST.test(question);
+  const moreSuggestions = FOLLOW_UP_MORE.test(question);
   const hasScopeFromHistory = () =>
     hasReportGrounding(question, anchors) || hasEarlierInScopeQuestion(input);
   const groundedAdditionalMethod = additionalMethod && hasScopeFromHistory();
   const groundedClarification = clarification && hasScopeFromHistory();
+  const groundedMoreSuggestions = moreSuggestions && hasScopeFromHistory();
   const substantive =
     hasSubstantiveIntent(question, anchors) ||
     groundedAdditionalMethod ||
-    groundedClarification;
+    groundedClarification ||
+    groundedMoreSuggestions;
 
   if (
     needsFollowUpResolution(
@@ -403,6 +435,7 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
       substantive,
       additionalMethod,
       clarification,
+      moreSuggestions,
     )
   ) {
     return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");

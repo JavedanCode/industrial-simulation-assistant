@@ -128,11 +128,12 @@ describe("conversations", () => {
       );
       expect(replySpy.mock.calls[1][0].effectiveQuestion).toBe(queueQuestion);
 
+      const moreQuestion = "is there anything else that you suggest?";
       const third = await request(app)
         .post(`/api/conversations/${conversationId}/messages`)
-        .send({ content: "is there anything else that you suggest?" });
+        .send({ content: moreQuestion });
       expect(third.status).toBe(201);
-      expect(replySpy.mock.calls[2][0].effectiveQuestion).toBe(queueQuestion);
+      expect(replySpy.mock.calls[2][0].effectiveQuestion).toBe(moreQuestion);
       expect(replySpy).toHaveBeenCalledTimes(3);
     } finally {
       replySpy.mockRestore();
@@ -194,6 +195,52 @@ describe("conversations", () => {
       expect(replySpy).toHaveBeenCalledTimes(4);
       expect(replySpy.mock.calls[2][0].effectiveQuestion).toBe(questions[2]);
       expect(replySpy.mock.calls[3][0].effectiveQuestion).toBe(questions[3]);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
+  it("refuses a chained off-topic request before calling the provider", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const endpoint = `/api/conversations/${conversationId}/messages`;
+
+    try {
+      const first = await request(app)
+        .post(endpoint)
+        .send({ content: "What are queues?" });
+      expect(first.status).toBe(201);
+
+      const second = await request(app)
+        .post(endpoint)
+        .send({ content: "What are queues? and how can I make eggs?" });
+      expect(second.status).toBe(201);
+      expect(second.body.assistantMessage.content).toBe(REPORT_ONLY_REFUSAL);
+      expect(replySpy).toHaveBeenCalledTimes(1);
+    } finally {
+      replySpy.mockRestore();
+    }
+  });
+
+  it("refuses a bare acknowledgement without replaying the last answer", async () => {
+    const reportId = await uploadTestReport(app);
+    const conversationId = await createTestConversation(app, reportId);
+    const replySpy = vi.spyOn(mockAiProvider, "generateReply");
+    const endpoint = `/api/conversations/${conversationId}/messages`;
+
+    try {
+      const first = await request(app)
+        .post(endpoint)
+        .send({ content: "Which resource is the bottleneck?" });
+      expect(first.status).toBe(201);
+
+      const second = await request(app)
+        .post(endpoint)
+        .send({ content: "That's cool." });
+      expect(second.status).toBe(201);
+      expect(second.body.assistantMessage.content).toBe(REPORT_ONLY_REFUSAL);
+      expect(replySpy).toHaveBeenCalledTimes(1);
     } finally {
       replySpy.mockRestore();
     }
