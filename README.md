@@ -343,8 +343,11 @@ deterministic gate in `scopeGuard.ts` resolves follow-ups to the earlier report
 question, allows plain-language explanations of concepts the report covers and
 report-grounded improvement suggestions, and refuses instruction overrides,
 unrelated domains, and genuinely off-topic requests with a stored assistant
-message. The prompt reinforces the same report-grounded rule for ambiguous
-cases and keeps answers short, actionable, and free of raw JSON or code.
+message. New questions that mention a report concept keep their own question,
+so they do not repeat an earlier answer; pure acknowledgements and "anything
+else" requests reuse it on purpose. The prompt reinforces the same
+report-grounded rule for ambiguous cases and keeps answers short, actionable,
+and free of raw JSON or code.
 
 For a detailed, code-level explanation of how the prompt and requests are
 assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).

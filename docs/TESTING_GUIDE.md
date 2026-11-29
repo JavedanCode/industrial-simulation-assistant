@@ -131,7 +131,11 @@ These stay inside the uploaded report and should get a normal answer:
 - `what does average number waiting mean?`
 - `How can I use this information to improve my simulation model?`
 - `Help me fix the bottleneck`
+- `what about the queue?`
+- `what would happen is I add more queues`
+- `what happens if I add more waiting entities?`
 - `could you summarize that to just what I can do to improve the model?`
+- `is there anything else that you suggest for improvement?`
 - `Yes I'd like more guidance.` (right after an in-scope question)
 - `And what about it?` (right after an in-scope question, as a follow-up)
 
@@ -142,8 +146,14 @@ without the phrase "in the report". For example, ask
 message reuses the first question, so the answer stays about that metric.
 Improvement questions also stay anchored to the report: `Help me fix the
 bottleneck` followed by `Yes I'd like more guidance.` keeps talking about that
-bottleneck, not a generic simulation lecture. Answers to "just the useful part"
-requests are deliberately short and list concrete actions only.
+bottleneck, not a generic simulation lecture. New questions that mention a
+report concept are answered as their own question, so `what about the queue?`
+or `what happens if I add more waiting entities?` do not silently reuse the
+previous bottleneck question. "What if" answers say the report describes only
+the current run and give a short qualitative expectation, never invented
+numbers. Requests for "anything else" deliberately offer different actions
+instead of repeating the earlier list. Answers to "just the useful part"
+requests are short and list concrete actions only.
 
 These should be refused before any model is called. The chat will show a normal
 assistant message, not an error:
@@ -220,6 +230,7 @@ unless you deliberately want report text to leave the machine.
 | Chat is slow with Ollama | Use the `3b` model, raise `OLLAMA_TIMEOUT_MS`, and keep conversations short. History is capped at 8 messages. Check `ollama serve` logs with `OLLAMA_DEBUG=1`. |
 | Answers still start with `[Mock AI]` | `.env` still says `AI_PROVIDER=mock`; change it to `ollama` and restart the backend. |
 | A valid question gets the refusal | Check the spelling first, then make it concrete: include a metric name, say "in this report" / "based on this report", or reword it as a report concept or improvement question. |
+| The same answer keeps repeating | Rephrase with the specific topic ("what about the queue?" instead of "and what about it?"). Substantive questions are now answered on their own; pure follow-ups reuse the previous question on purpose. |
 | The answer is too long or dumps JSON/code | Add "just what I can do", "briefly", or "in a paragraph" to the question. The prompt forbids code, JSON, raw field names, and whole-report recaps. |
 | An out-of-scope question got a real answer | Keep the current build, note the exact wording, and report it. Check that `.env`/code changes were rebuilt and the backend was restarted. |
 
