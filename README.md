@@ -90,9 +90,10 @@ Copy `.env.example` to `.env` and adjust values as needed.
 | `DATA_DIR`         | `data`              | Directory used for local storage.                                    |
 | `DATABASE_PATH`    | `data/assistant.db` | Explicit SQLite path, or `:memory:` for tests.                       |
 | `AI_PROVIDER`      | `mock`              | `mock` (offline), `ollama` (local), or `gemini` (cloud).             |
-| `OLLAMA_BASE_URL`  | `http://localhost:11434/v1` | Ollama's OpenAI-compatible endpoint.                         |
+| `OLLAMA_BASE_URL`  | `http://localhost:11434` | Ollama server address (a trailing `/v1` is accepted and ignored). |
 | `OLLAMA_MODEL`     | `qwen2.5:7b-instruct` | Model tag; must already be pulled with `ollama pull`.             |
 | `OLLAMA_TIMEOUT_MS`| `60000`             | Request timeout in milliseconds (1000-300000).                       |
+| `OLLAMA_NUM_CTX`   | `16384`             | Context window in tokens sent with each chat (4096-262144).          |
 | `GEMINI_API_KEY`   | unset               | Gemini API key. Required only when `AI_PROVIDER=gemini`.             |
 | `GEMINI_MODEL`     | `gemini-3.8-flash`  | Gemini model identifier.                                             |
 | `GEMINI_TIMEOUT_MS`| `30000`             | Request timeout in milliseconds (1000-120000).                       |
@@ -332,7 +333,7 @@ project:
 - `mock` (the default) works entirely offline and returns deterministic,
   report-grounded text. It is used by the tests and is useful while setting up.
 - `ollama` calls a model running on this machine (or another machine on the LAN)
-  through Ollama's OpenAI-compatible API. No API key, no cost, no rate limit, and
+  through Ollama's native chat API. No API key, no cost, no rate limit, and
   no report data leaves the network.
 - `gemini` calls Gemini Flash's hosted API. It needs a free Google AI Studio API
   key, an internet connection, and `AI_PROVIDER=gemini`.
@@ -367,14 +368,20 @@ assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
 
    ```dotenv
    AI_PROVIDER=ollama
-   OLLAMA_BASE_URL=http://localhost:11434/v1
+   OLLAMA_BASE_URL=http://localhost:11434
    OLLAMA_MODEL=qwen2.5:3b-instruct
    OLLAMA_TIMEOUT_MS=120000
+   OLLAMA_NUM_CTX=16384
    ```
 
 4. Restart the backend and send a conversation message. Ollama requests use
    `temperature=0`, `top_p=0.1`, `frequency_penalty=0.2`, `seed=1337`, and a
    1024-token cap to keep answers short and close to the supplied report facts.
+   Each request also sets `num_ctx` (from `OLLAMA_NUM_CTX`) because Ollama's
+   default context window is too small for the report context and Ollama would
+   otherwise truncate the prompt silently. If the prompt still does not fit, the
+   oldest history is dropped first; if the report context alone does not fit,
+   the request fails with `AI_PROVIDER_CONTEXT_TOO_LARGE`.
 
 If a request is slow, it is usually the prompt being re-processed with a growing
 conversation. History is capped at the last 20 messages so follow-ups such as

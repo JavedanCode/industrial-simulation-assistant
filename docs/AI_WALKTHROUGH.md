@@ -37,7 +37,7 @@ from the report. It lets the whole application run and be tested without an API
 key, a local model, or an internet connection.
 
 The `ollama` provider sends the same input to a model running on the same machine
-or LAN, through Ollama's OpenAI-compatible endpoint. Nothing leaves the network,
+or LAN, through Ollama's native chat endpoint. Nothing leaves the network,
 there is no key, no quota, and no per-request cost.
 
 The `gemini` provider sends the same input to a hosted model for a
@@ -140,6 +140,15 @@ queues? and how can I make eggs?` never reaches the model. Clauses that only
 lack their own report words (`and how can I improve them?`) are not rejected,
 so ordinary compound report questions still work.
 
+Some off-topic words are also everyday vocabulary in Arena models: hospitals
+have doctors, warehouses have stock, and restaurant models have meals and lunch
+rushes. Words like `doctor`, `stock`, `medical`, `cook`, `lunch`, `meal`, or
+`pizza` only refuse a clause that does not also name a report anchor or a
+reported concept, so `Is the doctor the bottleneck?` and `How can I reduce
+waiting time at the Cashier during lunch?` are answered, while `What should I
+cook for dinner?` is still refused. Clear non-report requests (coding,
+translation, poems, weather, homework) are refused regardless.
+
 Refusals use the exact `REPORT_ONLY_REFUSAL` string and are stored as ordinary
 assistant messages. The mobile chat therefore shows a usable answer rather than
 an error, and `getAiProvider()` is never reached. This is a conservative filter
@@ -234,18 +243,24 @@ report fields. Model output is only stored as display text; it is never executed
 
 `src/server/ai/ollamaAiProvider.ts` is the only file that talks to Ollama.
 
-The endpoint is OpenAI-compatible:
+The provider uses Ollama's native chat endpoint:
 
 ```text
-POST {OLLAMA_BASE_URL}/chat/completions
-# default: http://localhost:11434/v1/chat/completions
+POST {OLLAMA_BASE_URL}/api/chat
+# default: http://localhost:11434/api/chat
 ```
 
 There is no authentication header. The default base URL is
-`http://localhost:11434/v1`, which also works when Ollama runs on another machine
-on the LAN (for example `http://192.168.1.20:11434/v1`).
+`http://localhost:11434`, which also works when Ollama runs on another machine
+on the LAN (for example `http://192.168.1.20:11434`). An older base URL ending in
+`/v1` is accepted; the suffix is ignored.
 
-The request body is a normal chat-completions payload:
+The native endpoint is used instead of the OpenAI-compatible `/v1` one because
+only it accepts `num_ctx` per request. Ollama's default context window is a few
+thousand tokens, smaller than the report context, and Ollama truncates an
+oversized prompt silently, which can drop report data or grounding rules.
+
+The request body:
 
 ```json
 {
@@ -256,12 +271,15 @@ The request body is a normal chat-completions payload:
     { "role": "assistant", "content": "First answer" },
     { "role": "user", "content": "Current question" }
   ],
-  "temperature": 0,
-  "top_p": 0.1,
-  "frequency_penalty": 0.2,
-  "seed": 1337,
-  "max_tokens": 1024,
-  "stream": false
+  "stream": false,
+  "options": {
+    "num_ctx": 16384,
+    "num_predict": 1024,
+    "temperature": 0,
+    "top_p": 0.1,
+    "frequency_penalty": 0.2,
+    "seed": 1337
+  }
 }
 ```
 
@@ -276,7 +294,14 @@ Because the model runs on your hardware, the main knobs are:
   `qwen2.5:7b-instruct` follows instructions better but is slower.
 - **Timeout.** `OLLAMA_TIMEOUT_MS` defaults to 60 seconds. Raise it to 120000 or
   more if a cold model load exceeds that.
-- **History.** Capped at 20 messages (see section 2).
+- **Context window.** `OLLAMA_NUM_CTX` (default 16384) is sent as `num_ctx`.
+  Before sending, the provider estimates the prompt size (about 3 characters
+  per token, pessimistic for report JSON) and drops the oldest history until the
+  prompt plus the 1024-token reply budget fits. If the system instruction and
+  question alone do not fit, it fails with `AI_PROVIDER_CONTEXT_TOO_LARGE`
+  instead of letting Ollama truncate the report.
+- **History.** Capped at 20 messages (see section 2), and trimmed further when
+  needed to fit the context window.
 - **Generation settings.** `temperature=0`, `top_p=0.1`,
   `frequency_penalty=0.2`, a fixed `seed`, and a 1024-token cap favor repetition
   of supplied facts over creative elaboration. They reduce drift but do not make
@@ -292,6 +317,7 @@ prompt/eval token counts, and throughput.
 
 | Ollama result            | API status | Code                           |
 | ------------------------ | ---------- | ------------------------------ |
+| Prompt exceeds `num_ctx` | `502`      | `AI_PROVIDER_CONTEXT_TOO_LARGE`|
 | `404` (model not pulled) | `502`      | `AI_PROVIDER_MODEL_NOT_FOUND`  |
 | Other `4xx`              | `502`      | `AI_PROVIDER_REQUEST_FAILED`   |
 | `5xx`                    | `502`      | `AI_PROVIDER_UNAVAILABLE`      |

@@ -325,6 +325,7 @@ Errors always look like `{ "error": "human readable", "code": "OPTIONAL_CODE" }`
 | `500`  | `AI_PROVIDER_NOT_CONFIGURED`     | `AI_PROVIDER=gemini` but `GEMINI_API_KEY` is missing       |
 | `502`  | `AI_PROVIDER_UNAVAILABLE`        | Ollama not running, or the provider returned 5xx           |
 | `502`  | `AI_PROVIDER_MODEL_NOT_FOUND`    | Ollama model not pulled, or Gemini model name is wrong     |
+| `502`  | `AI_PROVIDER_CONTEXT_TOO_LARGE`  | Report context does not fit `OLLAMA_NUM_CTX`; raise it      |
 | `502`  | `AI_PROVIDER_AUTH_FAILED`        | Gemini rejected the key                                    |
 | `502`  | `AI_PROVIDER_REQUEST_FAILED`     | Provider rejected the request (e.g. context too long)      |
 | `502`  | `AI_PROVIDER_INVALID_RESPONSE`   | Provider returned unreadable JSON                          |
