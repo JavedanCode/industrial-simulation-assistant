@@ -38,6 +38,10 @@ describe("grounded AI prompt", () => {
     expect(prompt.systemInstruction).not.toContain(
       "explain general simulation concepts",
     );
+    expect(prompt.systemInstruction).toContain("no time-of-day breakdown");
+    expect(prompt.systemInstruction).toContain(
+      "\"What are the best queues in Disneyland?\" is out of scope",
+    );
   });
 
   it("sends the user's message with the resolved question and an explanation-depth rule", async () => {
