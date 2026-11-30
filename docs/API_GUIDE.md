@@ -232,7 +232,6 @@ fails fast with `409 REPLY_PENDING` instead of queueing.
 
 Kept for older experiments, not used by the mobile app:
 
-- `POST /api/reports/parse` with `{ "reportText": "..." }`
 - `POST /api/chat` with the original chat payload (requires an existing
   conversation and ignores client-supplied `history`)
 

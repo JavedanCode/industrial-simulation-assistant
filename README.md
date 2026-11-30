@@ -278,8 +278,6 @@ previous messages.
 
 These remain for compatibility but should not be used by new clients:
 
-- `POST /api/reports/parse` accepts `{ "reportText": "..." }` and returns a raw
-  text wrapper.
 - `POST /api/chat` accepts the old chat payload. It requires an existing
   conversation and ignores client-supplied `history`.
 
@@ -375,7 +373,7 @@ assembled, see [docs/AI_WALKTHROUGH.md](docs/AI_WALKTHROUGH.md).
    ```
 
 4. Restart the backend and send a conversation message. Ollama requests use
-   `temperature=0`, `top_p=0.1`, `frequency_penalty=0.2`, `seed=1337`, and a
+   `temperature=0`, `seed=1337`, and a
    1024-token cap to keep answers short and close to the supplied report facts.
    Each request also sets `num_ctx` (from `OLLAMA_NUM_CTX`) because Ollama's
    default context window is too small for the report context and Ollama would

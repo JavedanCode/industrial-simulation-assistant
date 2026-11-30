@@ -81,7 +81,8 @@ behavior used by the report API.
 `src/server/ai/scopeGuard.ts` is a deterministic pre-flight check. It refuses a
 message before any provider is called when it sees:
 
-- instruction overrides (`ignore previous instructions`, `act as`, role-play,
+- instruction overrides (`ignore previous instructions`, `act as` addressed to
+  the assistant such as `I want you to act as...`, role-play,
   requests for the system prompt);
 - unrelated domains (weather, sports, recipes, translation, homework, coding,
   general math, and similar);
@@ -107,6 +108,19 @@ question. Affirmations (`Yes I'd like more guidance.`) and meta statements
 (`but that is related to the report`) use the same path. The depth or focus
 request changes *how* the answer is phrased; the topic stays the previously
 accepted report question.
+
+The provider still receives what the user actually typed. When the resolved
+question differs, `promptBuilder.ts` appends it as a reference, for example:
+
+```text
+explain that more simply
+
+(This follows up on the earlier report question: "Which resource is the bottleneck?")
+```
+
+Sending only the earlier question would make the model see it twice in a row
+and replay its first answer, and an affirmation such as `yes please` would lose
+what it was agreeing to.
 
 A follow-up that contains its own report content is **not** collapsed into the
 previous question. `what about the queue?`, `what would happen if I add more
@@ -276,8 +290,6 @@ The request body:
     "num_ctx": 16384,
     "num_predict": 1024,
     "temperature": 0,
-    "top_p": 0.1,
-    "frequency_penalty": 0.2,
     "seed": 1337
   }
 }
@@ -302,9 +314,10 @@ Because the model runs on your hardware, the main knobs are:
   instead of letting Ollama truncate the report.
 - **History.** Capped at 20 messages (see section 2), and trimmed further when
   needed to fit the context window.
-- **Generation settings.** `temperature=0`, `top_p=0.1`,
-  `frequency_penalty=0.2`, a fixed `seed`, and a 1024-token cap favor repetition
-  of supplied facts over creative elaboration. They reduce drift but do not make
+- **Generation settings.** `temperature=0`, a fixed `seed`, and a 1024-token
+  cap favor restating supplied facts over creative elaboration. There is no
+  `top_p` (it has no effect at temperature 0) and no frequency penalty (report
+  answers legitimately repeat metric names and numbers). They reduce drift but do not make
   the model deterministic across model versions or hardware.
 - **VRAM.** If the model does not fit in GPU memory, Ollama falls back to CPU and
   latency can jump by an order of magnitude.
@@ -319,7 +332,7 @@ prompt/eval token counts, and throughput.
 | ------------------------ | ---------- | ------------------------------ |
 | Prompt exceeds `num_ctx` | `502`      | `AI_PROVIDER_CONTEXT_TOO_LARGE`|
 | `404` (model not pulled) | `502`      | `AI_PROVIDER_MODEL_NOT_FOUND`  |
-| Other `4xx`              | `502`      | `AI_PROVIDER_REQUEST_FAILED`   |
+| Other `4xx`              | `502`      | `AI_PROVIDER_REQUEST_FAILED` (Ollama's message is logged, not returned) |
 | `5xx`                    | `502`      | `AI_PROVIDER_UNAVAILABLE`      |
 | Connection refused       | `502`      | `AI_PROVIDER_UNAVAILABLE`      |
 | Timeout                  | `504`      | `AI_PROVIDER_TIMEOUT`          |
@@ -359,7 +372,6 @@ The request body has three main parts:
     { "role": "user", "parts": [{ "text": "Current question" }] }
   ],
   "generationConfig": {
-    "temperature": 0.2,
     "maxOutputTokens": 4096,
     "thinkingConfig": { "thinkingLevel": "LOW" }
   }
@@ -372,12 +384,25 @@ same role are merged because a failed previous request can leave two user
 messages next to each other in the stored conversation.
 
 The scope gate from section 2 runs before this request too, so in-scope and
-refused messages take the same path for every provider. A low temperature is used
-because the goal is explanation of supplied facts, not creative writing. Gemini 3
-models think before answering, and thinking
+refused messages take the same path for every provider. Temperature is left at
+the model default because Google recommends the default (1.0) for Gemini 3
+models; lower values can cause looping or degraded answers. Grounding comes from
+the system instruction instead. Gemini 3 models think before answering, and thinking
 tokens count toward `maxOutputTokens`. The provider sets `thinkingLevel` to
 `LOW` and allows 4096 output tokens so routine report explanations have room to
 finish without truncation.
+
+If a reply still stops at the output limit (Gemini `finishReason: MAX_TOKENS`,
+Ollama `done_reason: length`), the partial answer is kept and a short note is
+appended saying it was cut short, so it never looks complete.
+
+### History sent to the model
+
+The last 20 stored messages are sent as history. When an assistant message is
+the report-only refusal, the user message before it is replaced with
+`[An out-of-scope message was withheld here.]`. The model still sees that a
+refusal happened, but refused text, which may be a prompt-injection attempt, is
+never replayed to the provider.
 
 ### Timeouts and errors
 

@@ -227,7 +227,7 @@ To try a real local model:
 5. Ask a question again. The reply should no longer start with `[Mock AI]`, and
    the out-of-scope questions above should still receive the same refusal.
 
-The local model request uses low randomness (`temperature=0`, `top_p=0.1`), a
+The local model request uses low randomness (`temperature=0`), a
 fixed seed, and a 1024-token limit so it restates report facts instead of
 improvising. It is still a language model, not a security boundary: the
 deterministic gate and the prompt reduce drift but cannot guarantee every
