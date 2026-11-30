@@ -163,6 +163,13 @@ waiting time at the Cashier during lunch?` are answered, while `What should I
 cook for dinner?` is still refused. Clear non-report requests (coding,
 translation, poems, weather, homework) are refused regardless.
 
+The prompt carries the same rule for the model, with worked examples (a
+lunch-time cashier question, a role the report does not contain, a stock
+question, and a Disneyland queue question that stays out of scope). Small local
+models such as `qwen2.5:7b-instruct` otherwise refuse these questions on their
+own even after the gate allows them. The examples tell the model to answer from
+the report and say when it lacks a resource or a time-of-day breakdown.
+
 Refusals use the exact `REPORT_ONLY_REFUSAL` string and are stored as ordinary
 assistant messages. The mobile chat therefore shows a usable answer rather than
 an error, and `getAiProvider()` is never reached. This is a conservative filter
