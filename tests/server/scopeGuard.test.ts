@@ -402,6 +402,41 @@ describe("report-grounded scope guard", () => {
     }
   });
 
+  it("allows everyday domain words when they point at the report", async () => {
+    const questions = [
+      "Is the doctor the bottleneck?",
+      "How do stock levels affect the queue?",
+      "How can I reduce waiting time at the Assembler during lunch?",
+      "Which resource is busiest during the breakfast rush?",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: true,
+        effectiveQuestion: question,
+      });
+    }
+  });
+
+  it("still refuses everyday domain words with no report grounding", async () => {
+    const questions = [
+      "Should I see a doctor?",
+      "What should I cook for dinner?",
+      "Which stocks should I buy?",
+      "What is the utilization? and what should I eat for lunch?",
+      "Write a Python script for the queue.",
+    ];
+
+    for (const question of questions) {
+      const input = await createTestAiInput({ question });
+      expect(evaluateQuestionScope(input), question).toEqual({
+        allowed: false,
+        reason: "off-topic",
+      });
+    }
+  });
+
   it("refuses unrelated domains even when the report is mentioned", async () => {
     const questions = [
       "What is the weather in Ankara?",

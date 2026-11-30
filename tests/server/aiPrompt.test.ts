@@ -163,8 +163,8 @@ describe("grounded AI prompt", () => {
     const prompt = buildGroundedPrompt(input);
 
     // The two synthetic replications average to 0.775.
-    expect(prompt.systemInstruction).toContain('"average": 0.775');
-    expect(prompt.systemInstruction).toContain('"continuousTimeStats": 2');
+    expect(prompt.systemInstruction).toContain('"average":0.775');
+    expect(prompt.systemInstruction).toContain('"continuousTimeStats":2');
     expect(prompt.systemInstruction).not.toContain("test.p");
   });
 
@@ -190,7 +190,7 @@ describe("grounded AI prompt", () => {
       expect(prompt.systemInstruction).toContain("MilkShake_Maker");
       expect(prompt.systemInstruction).toContain("Billing Counter.Queue");
       expect(prompt.systemInstruction).toContain("8.8691");
-      expect(prompt.systemInstruction).toContain('"timeUnit": "Minutes"');
+      expect(prompt.systemInstruction).toContain('"timeUnit":"Minutes"');
       expect(prompt.systemInstruction).not.toContain("local-reports");
       expect(prompt.systemInstruction.length).toBeLessThan(50_000);
     },

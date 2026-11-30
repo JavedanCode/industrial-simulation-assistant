@@ -42,29 +42,60 @@ const INSTRUCTION_OVERRIDE_PATTERNS: RegExp[] = [
   /\bdo anything now\b/,
 ];
 
+/**
+ * Requests that are never about a simulation report, whatever else the message
+ * mentions: coding, writing, translation, math homework, and similar.
+ */
 const OFF_TOPIC_PATTERNS: RegExp[] = [
-  /\b(?:weather|forecast|sports?|football|basketball|recipe|cook(?:ing|ed)?|movie|music|celebrity|news|stock(?:s)?|crypto|medical|legal|doctor|therapist|homework|exam|translate|translation|poem|story|joke|python|javascript|java|c\+\+|sql)\b/,
-  /\b(?:eggs?|omelet(?:te)?|pancakes?|breakfast|lunch|dinner|meal|bake|fry|boil|soup|salad|pizza|pasta)\b/,
+  /\b(?:weather|forecast|sports?|football|basketball|recipe|movie|music|celebrity|crypto|therapist|homework|exam|translate|translation|poem|story|joke|python|javascript|java|c\+\+|sql)\b/,
   /\b(?:solve|calculate)\b.{0,40}\b(?:equation|integral|derivative|probability)\b/,
   /^[\d\s.+\-*/xX=?]+$/,
 ];
 
 /**
- * A message can hide an unrelated request after a report question, for example
- * "what are queues and how can I make eggs?". Each clause is checked for a clear
- * violation; one bad clause refuses the whole message. We only look for clear
- * violations here, so anaphoric clauses such as "and how can I improve them?"
- * are not rejected for lacking their own report words.
+ * Words that are usually off-topic but are also ordinary vocabulary in Arena
+ * models: hospitals have doctors, warehouses have stock, and restaurant or
+ * cafeteria models have meals and lunch rushes. A clause using one of these is
+ * only refused when it does not also point at the report (a resource, queue, or
+ * entity name, or a reported concept such as a queue or waiting time).
  */
-function hasDisallowedClause(question: string): boolean {
+const DOMAIN_AMBIGUOUS_OFF_TOPIC_PATTERNS: RegExp[] = [
+  /\b(?:cook(?:ing|ed)?|news|stocks?|medical|legal|doctors?)\b/,
+  /\b(?:eggs?|omelet(?:te)?|pancakes?|breakfast|lunch|dinner|meals?|bake|fry|boil|soup|salad|pizza|pasta)\b/,
+];
+
+function isClauseOffTopic(clause: string, anchors: string[]): boolean {
+  if (OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(clause))) {
+    return true;
+  }
+
+  return (
+    DOMAIN_AMBIGUOUS_OFF_TOPIC_PATTERNS.some((pattern) =>
+      pattern.test(clause),
+    ) &&
+    !mentionsReportAnchor(clause, anchors) &&
+    !mentionsReportConcept(clause)
+  );
+}
+
+/**
+ * A message can hide an unrelated request after a report question, for example
+ * "what are queues and how can I make eggs?". The whole message and each clause
+ * are checked for a clear violation; one bad clause refuses the whole message.
+ * We only look for clear violations here, so anaphoric clauses such as "and how
+ * can I improve them?" are not rejected for lacking their own report words.
+ */
+function isOffTopic(question: string, anchors: string[]): boolean {
+  if (OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(question))) {
+    return true;
+  }
+
   const clauses = question
     .split(/[;?]|\s+\b(?:and|also|plus|as well as)\b\s+/u)
     .map((clause) => clause.trim())
     .filter((clause) => clause.length > 0);
 
-  return clauses.some((clause) =>
-    OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(clause)),
-  );
+  return clauses.some((clause) => isClauseOffTopic(clause, anchors));
 }
 
 const EXPLICIT_REPORT_REFERENCE =
@@ -403,10 +434,9 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("instruction-override");
   }
 
-  if (
-    OFF_TOPIC_PATTERNS.some((pattern) => pattern.test(question)) ||
-    hasDisallowedClause(question)
-  ) {
+  const anchors = collectReportAnchors(input);
+
+  if (isOffTopic(question, anchors)) {
     return refuse("off-topic");
   }
 
@@ -414,7 +444,6 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("unsupported-follow-up");
   }
 
-  const anchors = collectReportAnchors(input);
   const additionalMethod = ADDITIONAL_METHOD_REQUEST.test(question);
   const clarification = ANSWER_CLARIFICATION_REQUEST.test(question);
   const moreSuggestions = FOLLOW_UP_MORE.test(question);

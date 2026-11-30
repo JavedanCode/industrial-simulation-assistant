@@ -3,6 +3,7 @@ import {
   createOllamaAiProvider,
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_OLLAMA_MODEL,
+  DEFAULT_OLLAMA_NUM_CTX,
   type OllamaAiProviderOptions,
 } from "../../src/server/ai/ollamaAiProvider.js";
 import { createTestAiInput } from "../helpers/createAiInput.js";
@@ -13,12 +14,15 @@ interface OllamaRequestBody {
     role: "system" | "user" | "assistant";
     content: string;
   }>;
-  temperature: number;
-  top_p: number;
-  frequency_penalty: number;
-  seed: number;
-  max_tokens: number;
   stream: boolean;
+  options: {
+    num_ctx: number;
+    num_predict: number;
+    temperature: number;
+    top_p: number;
+    frequency_penalty: number;
+    seed: number;
+  };
 }
 
 interface CapturedRequest {
@@ -71,7 +75,11 @@ function createProvider(
 }
 
 function reply(text: string) {
-  return { choices: [{ message: { role: "assistant", content: text } }] };
+  return {
+    message: { role: "assistant", content: text },
+    done: true,
+    done_reason: "stop",
+  };
 }
 
 describe("Ollama AI provider", () => {
@@ -88,16 +96,17 @@ describe("Ollama AI provider", () => {
     const request = mock.request();
 
     expect(result).toBe("Local answer.");
-    expect(request.url).toBe(
-      `${DEFAULT_OLLAMA_BASE_URL}/chat/completions`,
-    );
+    expect(request.url).toBe(`${DEFAULT_OLLAMA_BASE_URL}/api/chat`);
     expect(request.body.model).toBe("test-model");
-    expect(request.body.temperature).toBe(0);
-    expect(request.body.top_p).toBe(0.1);
-    expect(request.body.frequency_penalty).toBe(0.2);
-    expect(request.body.seed).toBe(1337);
-    expect(request.body.max_tokens).toBe(1_024);
     expect(request.body.stream).toBe(false);
+    expect(request.body.options).toEqual({
+      num_ctx: DEFAULT_OLLAMA_NUM_CTX,
+      num_predict: 1_024,
+      temperature: 0,
+      top_p: 0.1,
+      frequency_penalty: 0.2,
+      seed: 1337,
+    });
 
     const [system, ...conversation] = request.body.messages;
     expect(system.role).toBe("system");
@@ -113,17 +122,69 @@ describe("Ollama AI provider", () => {
     ]);
   });
 
-  it("normalizes a custom base URL with a trailing slash", async () => {
+  it.each([
+    "http://192.168.1.20:11434",
+    "http://192.168.1.20:11434/",
+    "http://192.168.1.20:11434/v1",
+    "http://192.168.1.20:11434/v1/",
+  ])("uses the native chat endpoint for base URL %s", async (baseUrl) => {
     const input = await createTestAiInput();
     const mock = createCapturingFetch(reply("Answer."));
 
-    await createProvider(mock.fetchImpl, {
-      baseUrl: "http://192.168.1.20:11434/v1/",
-    }).generateReply(input);
+    await createProvider(mock.fetchImpl, { baseUrl }).generateReply(input);
 
-    expect(mock.request().url).toBe(
-      "http://192.168.1.20:11434/v1/chat/completions",
+    expect(mock.request().url).toBe("http://192.168.1.20:11434/api/chat");
+  });
+
+  it("sends the configured context window", async () => {
+    const input = await createTestAiInput();
+    const mock = createCapturingFetch(reply("Answer."));
+
+    await createProvider(mock.fetchImpl, { numCtx: 32_768 }).generateReply(
+      input,
     );
+
+    expect(mock.request().body.options.num_ctx).toBe(32_768);
+  });
+
+  it("drops the oldest history so the prompt fits the context window", async () => {
+    const longTurn = "x".repeat(30_000);
+    const input = await createTestAiInput({
+      history: [
+        { role: "user", content: `oldest ${longTurn}` },
+        { role: "assistant", content: `old answer ${longTurn}` },
+        { role: "user", content: "Recent question" },
+        { role: "assistant", content: "Recent answer" },
+      ],
+    });
+    const mock = createCapturingFetch(reply("Answer."));
+
+    await createProvider(mock.fetchImpl, { numCtx: 8_000 }).generateReply(
+      input,
+    );
+
+    const contents = mock
+      .request()
+      .body.messages.slice(1)
+      .map((message) => message.content);
+    expect(contents).toEqual([
+      "Recent question",
+      "Recent answer",
+      "Which resource is the bottleneck?",
+    ]);
+  });
+
+  it("refuses instead of letting Ollama truncate the report context", async () => {
+    const input = await createTestAiInput();
+    const mock = createCapturingFetch(reply("Answer."));
+
+    await expect(
+      createProvider(mock.fetchImpl, { numCtx: 1_200 }).generateReply(input),
+    ).rejects.toMatchObject({
+      statusCode: 502,
+      code: "AI_PROVIDER_CONTEXT_TOO_LARGE",
+    });
+    expect(() => mock.request()).toThrow();
   });
 
   it("uses the documented defaults when no model is configured", async () => {
@@ -140,7 +201,7 @@ describe("Ollama AI provider", () => {
   it("explains how to pull a missing model", async () => {
     const input = await createTestAiInput();
     const mock = createCapturingFetch(
-      { error: { message: "model 'test-model' not found" } },
+      { error: "model 'test-model' not found" },
       404,
     );
 
@@ -171,7 +232,7 @@ describe("Ollama AI provider", () => {
   it("keeps the provider message for other rejected requests", async () => {
     const input = await createTestAiInput();
     const mock = createCapturingFetch(
-      { error: { message: "context length exceeded" } },
+      { error: "context length exceeded" },
       400,
     );
 
@@ -212,7 +273,7 @@ describe("Ollama AI provider", () => {
   it("rejects empty and unreadable responses", async () => {
     const input = await createTestAiInput();
     const empty = createCapturingFetch(reply("   "));
-    const noChoices = createCapturingFetch({ choices: [] });
+    const noChoices = createCapturingFetch({ done: true });
     const invalidJsonFetch = (async () =>
       new Response("not json", { status: 200 })) as typeof fetch;
 

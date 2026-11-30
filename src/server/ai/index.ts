@@ -37,6 +37,7 @@ export function getAiProvider(): AiProvider {
         baseUrl: config.ollamaBaseUrl,
         model: config.ollamaModel,
         timeoutMs: config.ollamaTimeoutMs,
+        numCtx: config.ollamaNumCtx,
       });
 
     default:

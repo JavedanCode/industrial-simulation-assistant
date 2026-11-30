@@ -7,71 +7,108 @@ import type { AiGenerationInput, AiProvider } from "./types.js";
  * HTTP on the same machine or LAN. No API key is required and nothing leaves
  * the local network.
  *
- * We use Ollama's OpenAI-compatible chat completions endpoint because it's
- * stable, easy to test with a fake fetch, and works with most models.
+ * We use Ollama's native `/api/chat` endpoint rather than the OpenAI-compatible
+ * `/v1` one because only the native endpoint accepts `num_ctx` per request.
+ * Ollama's default context window is small (a few thousand tokens), and when a
+ * prompt does not fit it silently truncates it, which can drop the report data
+ * or the grounding rules. The report context alone is several thousand tokens.
  */
-export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434/v1";
+export const DEFAULT_OLLAMA_BASE_URL = "http://localhost:11434";
 export const DEFAULT_OLLAMA_MODEL = "qwen2.5:7b-instruct";
 export const DEFAULT_OLLAMA_TIMEOUT_MS = 60_000;
+export const DEFAULT_OLLAMA_NUM_CTX = 16_384;
+
+/** Upper bound on reply length; also reserved out of the context window. */
+const MAX_REPLY_TOKENS = 1_024;
+
+/**
+ * A deliberately pessimistic characters-per-token ratio. Report JSON is dense
+ * with digits, punctuation, and identifiers, which tokenize worse than prose.
+ */
+const CHARS_PER_TOKEN_ESTIMATE = 3;
+
+/** Per-message overhead for chat-template role markers. */
+const MESSAGE_TOKEN_OVERHEAD = 8;
 
 interface OllamaChatMessage {
   role: "system" | "user" | "assistant";
   content: string;
 }
 
-interface OllamaChatCompletionResponse {
-  choices?: Array<{
-    message?: {
-      role?: string;
-      content?: string;
-    };
-    finish_reason?: string;
-  }>;
-  error?: {
-    message?: string;
+interface OllamaChatResponse {
+  message?: {
+    role?: string;
+    content?: string;
   };
+  done_reason?: string;
+  error?: string | { message?: string };
 }
 
 export interface OllamaAiProviderOptions {
   baseUrl?: string;
   model?: string;
   timeoutMs?: number;
+  /** Context window requested from Ollama, in tokens. */
+  numCtx?: number;
   /**
    * Injectable for offline tests. Production uses Node's built-in fetch.
    */
   fetchImpl?: typeof fetch;
 }
 
+function estimateTokens(text: string): number {
+  return (
+    Math.ceil(text.length / CHARS_PER_TOKEN_ESTIMATE) + MESSAGE_TOKEN_OVERHEAD
+  );
+}
+
 /**
- * Convert the provider-neutral conversation into OpenAI-style chat messages.
+ * Convert the provider-neutral conversation into Ollama chat messages.
  *
  * System instruction goes first, then history (user/assistant mapped as-is),
- * then the current question as the final user message.
+ * then the current question as the final user message. The oldest history is
+ * dropped until the estimated prompt plus the reply budget fits in `numCtx`,
+ * so Ollama never has to truncate the prompt itself.
  */
 function buildOllamaMessages(
   prompt: ReturnType<typeof buildGroundedPrompt>,
+  numCtx: number,
 ): OllamaChatMessage[] {
-  const messages: OllamaChatMessage[] = [
-    {
-      role: "system",
-      content: prompt.systemInstruction,
-    },
-  ];
-
-  for (const message of prompt.history) {
-    // Both roles are already "user" or "assistant" in our schema
-    messages.push({
-      role: message.role,
-      content: message.content,
-    });
-  }
-
-  messages.push({
+  const system: OllamaChatMessage = {
+    role: "system",
+    content: prompt.systemInstruction,
+  };
+  const question: OllamaChatMessage = {
     role: "user",
     content: prompt.question,
-  });
+  };
+  const budget = numCtx - MAX_REPLY_TOKENS;
+  const requiredTokens =
+    estimateTokens(system.content) + estimateTokens(question.content);
 
-  return messages;
+  if (requiredTokens > budget) {
+    throw new AppError(
+      502,
+      `The report context is too large for the Ollama context window (OLLAMA_NUM_CTX=${numCtx}). Increase OLLAMA_NUM_CTX.`,
+      "AI_PROVIDER_CONTEXT_TOO_LARGE",
+    );
+  }
+
+  // Both roles are already "user" or "assistant" in our schema.
+  const history: OllamaChatMessage[] = prompt.history.map((message) => ({
+    role: message.role,
+    content: message.content,
+  }));
+  let historyTokens = history.reduce(
+    (total, message) => total + estimateTokens(message.content),
+    0,
+  );
+
+  while (history.length > 0 && requiredTokens + historyTokens > budget) {
+    historyTokens -= estimateTokens(history.shift()!.content);
+  }
+
+  return [system, ...history, question];
 }
 
 function isTimeoutError(error: unknown): boolean {
@@ -90,14 +127,16 @@ function isTimeoutError(error: unknown): boolean {
 export function createOllamaAiProvider(
   options: OllamaAiProviderOptions = {},
 ): AiProvider {
-  const baseUrl = (options.baseUrl ?? DEFAULT_OLLAMA_BASE_URL).replace(
-    /\/+$/,
-    "",
-  );
+  // Older configurations point at the OpenAI-compatible "/v1" endpoint.
+  // Accept them unchanged and talk to the native API on the same server.
+  const baseUrl = (options.baseUrl ?? DEFAULT_OLLAMA_BASE_URL)
+    .replace(/\/+$/, "")
+    .replace(/\/v1$/, "");
   const model = options.model ?? DEFAULT_OLLAMA_MODEL;
   const timeoutMs = options.timeoutMs ?? DEFAULT_OLLAMA_TIMEOUT_MS;
+  const numCtx = options.numCtx ?? DEFAULT_OLLAMA_NUM_CTX;
   const fetchImpl = options.fetchImpl ?? fetch;
-  const endpoint = `${baseUrl}/chat/completions`;
+  const endpoint = `${baseUrl}/api/chat`;
 
   return {
     name: "ollama",
@@ -109,13 +148,16 @@ export function createOllamaAiProvider(
       // supplied report facts, not improvise or drift into general knowledge.
       const requestBody = {
         model,
-        messages: buildOllamaMessages(prompt),
-        temperature: 0,
-        top_p: 0.1,
-        frequency_penalty: 0.2,
-        seed: 1337,
-        max_tokens: 1024,
+        messages: buildOllamaMessages(prompt, numCtx),
         stream: false,
+        options: {
+          num_ctx: numCtx,
+          num_predict: MAX_REPLY_TOKENS,
+          temperature: 0,
+          top_p: 0.1,
+          frequency_penalty: 0.2,
+          seed: 1337,
+        },
       };
 
       let response: Response;
@@ -149,8 +191,11 @@ export function createOllamaAiProvider(
         let apiMessage: string | null = null;
 
         try {
-          const body = (await response.json()) as OllamaChatCompletionResponse;
-          apiMessage = body.error?.message ?? null;
+          const body = (await response.json()) as OllamaChatResponse;
+          apiMessage =
+            typeof body.error === "string"
+              ? body.error
+              : (body.error?.message ?? null);
         } catch {
           // ignore parse errors
         }
@@ -186,10 +231,10 @@ export function createOllamaAiProvider(
         );
       }
 
-      let payload: OllamaChatCompletionResponse | null;
+      let payload: OllamaChatResponse | null;
 
       try {
-        payload = (await response.json()) as OllamaChatCompletionResponse | null;
+        payload = (await response.json()) as OllamaChatResponse | null;
       } catch {
         throw new AppError(
           502,
@@ -198,7 +243,7 @@ export function createOllamaAiProvider(
         );
       }
 
-      const text = payload?.choices?.[0]?.message?.content?.trim();
+      const text = payload?.message?.content?.trim();
 
       if (!text) {
         throw new AppError(

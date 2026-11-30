@@ -7,6 +7,7 @@ import {
 import {
   DEFAULT_OLLAMA_BASE_URL,
   DEFAULT_OLLAMA_MODEL,
+  DEFAULT_OLLAMA_NUM_CTX,
   DEFAULT_OLLAMA_TIMEOUT_MS,
 } from "./server/ai/ollamaAiProvider.js";
 
@@ -31,6 +32,12 @@ const envSchema = z.object({
     .min(1_000)
     .max(300_000)
     .default(DEFAULT_OLLAMA_TIMEOUT_MS),
+  OLLAMA_NUM_CTX: z.coerce
+    .number()
+    .int()
+    .min(4_096)
+    .max(262_144)
+    .default(DEFAULT_OLLAMA_NUM_CTX),
   CORS_ORIGIN: z.string().trim().min(1).default("*"),
 });
 
@@ -47,6 +54,7 @@ export interface AppConfig {
   ollamaBaseUrl: string;
   ollamaModel: string;
   ollamaTimeoutMs: number;
+  ollamaNumCtx: number;
   corsOrigin: string;
 }
 
@@ -62,6 +70,7 @@ function readEnvironment(): Record<string, string | undefined> {
     OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL || undefined,
     OLLAMA_MODEL: process.env.OLLAMA_MODEL || undefined,
     OLLAMA_TIMEOUT_MS: process.env.OLLAMA_TIMEOUT_MS || undefined,
+    OLLAMA_NUM_CTX: process.env.OLLAMA_NUM_CTX || undefined,
     CORS_ORIGIN: process.env.CORS_ORIGIN || undefined,
   };
 }
@@ -97,6 +106,7 @@ export function getConfig(): AppConfig {
     ollamaBaseUrl: environment.OLLAMA_BASE_URL,
     ollamaModel: environment.OLLAMA_MODEL,
     ollamaTimeoutMs: environment.OLLAMA_TIMEOUT_MS,
+    ollamaNumCtx: environment.OLLAMA_NUM_CTX,
     corsOrigin: environment.CORS_ORIGIN,
   };
 }
