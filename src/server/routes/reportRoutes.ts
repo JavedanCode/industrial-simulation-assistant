@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { parseReportController } from "../controllers/reportController.js";
 import { analyzeExcelReportController } from "../controllers/analyzeExcelReportController.js";
 import {
   createConversationController,
@@ -13,8 +12,6 @@ import {
 import { reportUpload } from "../middleware/reportUpload.js";
 
 const router = Router();
-
-router.post("/reports/parse", parseReportController);
 
 router.post(
   "/reports/analyze",
