@@ -1,13 +1,6 @@
 import type { ContinuousStatisticGroup } from "../services/reportSemanticsService.js";
+import { average } from "./statistics.js";
 import type { AiGenerationInput, AiProvider } from "./types.js";
-
-function average(values: number[]): number | null {
-  if (values.length === 0) {
-    return null;
-  }
-
-  return values.reduce((total, value) => total + value, 0) / values.length;
-}
 
 function findHighestAverageStatistic(
   statistics: ContinuousStatisticGroup[],

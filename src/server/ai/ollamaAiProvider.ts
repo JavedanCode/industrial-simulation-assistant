@@ -1,5 +1,6 @@
 import { AppError } from "../http/appError.js";
 import { buildGroundedPrompt } from "./promptBuilder.js";
+import { markTruncated } from "./replyText.js";
 import type { AiGenerationInput, AiProvider } from "./types.js";
 
 /**
@@ -146,6 +147,8 @@ export function createOllamaAiProvider(
 
       // Conservative generation settings: a local 7B model should restate the
       // supplied report facts, not improvise or drift into general knowledge.
+      // No top_p (it has no effect at temperature 0) and no frequency penalty
+      // (report answers legitimately repeat metric names and numbers).
       const requestBody = {
         model,
         messages: buildOllamaMessages(prompt, numCtx),
@@ -154,8 +157,6 @@ export function createOllamaAiProvider(
           num_ctx: numCtx,
           num_predict: MAX_REPLY_TOKENS,
           temperature: 0,
-          top_p: 0.1,
-          frequency_penalty: 0.2,
           seed: 1337,
         },
       };
@@ -201,33 +202,33 @@ export function createOllamaAiProvider(
         }
 
         if (response.status === 404) {
-          return Promise.reject(
-            new AppError(
-              502,
-              `Ollama model "${model}" was not found. Pull it with: ollama pull ${model}`,
-              "AI_PROVIDER_MODEL_NOT_FOUND",
-            ),
-          );
-        }
-
-        if (response.status === 503 || response.status >= 500) {
-          return Promise.reject(
-            new AppError(
-              502,
-              "Ollama is temporarily unavailable.",
-              "AI_PROVIDER_UNAVAILABLE",
-            ),
-          );
-        }
-
-        return Promise.reject(
-          new AppError(
+          throw new AppError(
             502,
-            apiMessage
-              ? `Ollama request failed: ${apiMessage}`
-              : "Ollama could not complete the request.",
-            "AI_PROVIDER_REQUEST_FAILED",
-          ),
+            `Ollama model "${model}" was not found. Pull it with: ollama pull ${model}`,
+            "AI_PROVIDER_MODEL_NOT_FOUND",
+          );
+        }
+
+        // Ollama's own message stays in the server log; clients get a stable
+        // category, as with Gemini.
+        if (apiMessage && process.env.NODE_ENV !== "test") {
+          console.error(
+            `Ollama request failed (HTTP ${response.status}): ${apiMessage}`,
+          );
+        }
+
+        if (response.status >= 500) {
+          throw new AppError(
+            502,
+            "Ollama is temporarily unavailable.",
+            "AI_PROVIDER_UNAVAILABLE",
+          );
+        }
+
+        throw new AppError(
+          502,
+          "Ollama could not complete the request. Check the backend log for details.",
+          "AI_PROVIDER_REQUEST_FAILED",
         );
       }
 
@@ -253,7 +254,7 @@ export function createOllamaAiProvider(
         );
       }
 
-      return text;
+      return payload?.done_reason === "length" ? markTruncated(text) : text;
     },
   };
 }

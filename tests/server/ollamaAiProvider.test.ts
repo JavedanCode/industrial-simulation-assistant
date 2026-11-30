@@ -6,6 +6,7 @@ import {
   DEFAULT_OLLAMA_NUM_CTX,
   type OllamaAiProviderOptions,
 } from "../../src/server/ai/ollamaAiProvider.js";
+import { TRUNCATED_REPLY_NOTE } from "../../src/server/ai/replyText.js";
 import { createTestAiInput } from "../helpers/createAiInput.js";
 
 interface OllamaRequestBody {
@@ -19,8 +20,6 @@ interface OllamaRequestBody {
     num_ctx: number;
     num_predict: number;
     temperature: number;
-    top_p: number;
-    frequency_penalty: number;
     seed: number;
   };
 }
@@ -103,8 +102,6 @@ describe("Ollama AI provider", () => {
       num_ctx: DEFAULT_OLLAMA_NUM_CTX,
       num_predict: 1_024,
       temperature: 0,
-      top_p: 0.1,
-      frequency_penalty: 0.2,
       seed: 1337,
     });
 
@@ -229,7 +226,7 @@ describe("Ollama AI provider", () => {
     },
   );
 
-  it("keeps the provider message for other rejected requests", async () => {
+  it("hides the raw provider message for other rejected requests", async () => {
     const input = await createTestAiInput();
     const mock = createCapturingFetch(
       { error: "context length exceeded" },
@@ -241,7 +238,8 @@ describe("Ollama AI provider", () => {
     ).rejects.toMatchObject({
       statusCode: 502,
       code: "AI_PROVIDER_REQUEST_FAILED",
-      message: "Ollama request failed: context length exceeded",
+      message:
+        "Ollama could not complete the request. Check the backend log for details.",
     });
   });
 
@@ -268,6 +266,19 @@ describe("Ollama AI provider", () => {
       statusCode: 502,
       code: "AI_PROVIDER_UNAVAILABLE",
     });
+  });
+
+  it("marks a reply that hit the output-token limit as cut short", async () => {
+    const input = await createTestAiInput();
+    const mock = createCapturingFetch({
+      message: { role: "assistant", content: "Partial answer" },
+      done: true,
+      done_reason: "length",
+    });
+
+    const result = await createProvider(mock.fetchImpl).generateReply(input);
+
+    expect(result).toBe(`Partial answer\n\n${TRUNCATED_REPLY_NOTE}`);
   });
 
   it("rejects empty and unreadable responses", async () => {

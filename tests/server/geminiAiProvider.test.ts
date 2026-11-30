@@ -4,6 +4,7 @@ import {
   type GeminiAiProviderOptions,
 } from "../../src/server/ai/geminiAiProvider.js";
 import { AppError } from "../../src/server/http/appError.js";
+import { TRUNCATED_REPLY_NOTE } from "../../src/server/ai/replyText.js";
 import { createTestAiInput } from "../helpers/createAiInput.js";
 
 interface GeminiRequestBody {
@@ -15,7 +16,7 @@ interface GeminiRequestBody {
     parts: Array<{ text: string }>;
   }>;
   generationConfig: {
-    temperature: number;
+    temperature?: number;
     maxOutputTokens: number;
     thinkingConfig: {
       thinkingLevel: string;
@@ -117,12 +118,27 @@ describe("Gemini AI provider", () => {
       },
     ]);
     expect(request.body.generationConfig).toEqual({
-      temperature: 0.2,
       maxOutputTokens: 4_096,
       thinkingConfig: {
         thinkingLevel: "LOW",
       },
     });
+  });
+
+  it("marks a reply that hit the output-token limit as cut short", async () => {
+    const input = await createTestAiInput();
+    const mock = createCapturingFetch({
+      candidates: [
+        {
+          content: { parts: [{ text: "Partial answer" }] },
+          finishReason: "MAX_TOKENS",
+        },
+      ],
+    });
+
+    const result = await createProvider(mock.fetchImpl).generateReply(input);
+
+    expect(result).toBe(`Partial answer\n\n${TRUNCATED_REPLY_NOTE}`);
   });
 
   it("merges consecutive user turns after a failed previous request", async () => {

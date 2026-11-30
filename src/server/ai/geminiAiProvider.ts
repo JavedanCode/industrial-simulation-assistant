@@ -1,5 +1,6 @@
 import { AppError } from "../http/appError.js";
 import { buildGroundedPrompt } from "./promptBuilder.js";
+import { markTruncated } from "./replyText.js";
 import type { AiGenerationInput, AiProvider } from "./types.js";
 
 /**
@@ -199,8 +200,9 @@ export function createGeminiAiProvider(
         },
         contents: buildGeminiContents(prompt),
         generationConfig: {
-          // Low temperature keeps answers close to the supplied report facts.
-          temperature: 0.2,
+          // Temperature is left at the model default. Google recommends the
+          // default (1.0) for Gemini 3 models: lower values can cause looping
+          // or degraded answers. Grounding comes from the system instruction.
           // Gemini 3 models think before answering. "LOW" is enough for report
           // explanation and leaves room in the output budget for the answer.
           // Thinking tokens count toward maxOutputTokens, so keep this above
@@ -287,7 +289,9 @@ export function createGeminiAiProvider(
         );
       }
 
-      return text;
+      // A reply that hit maxOutputTokens is still useful, but must not look
+      // complete.
+      return candidate?.finishReason === "MAX_TOKENS" ? markTruncated(text) : text;
     },
   };
 }

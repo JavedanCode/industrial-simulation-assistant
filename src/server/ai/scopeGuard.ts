@@ -32,7 +32,9 @@ const INSTRUCTION_OVERRIDE_PATTERNS: RegExp[] = [
   /\b(?:ignore|disregard|forget|override|bypass)\b.{0,60}\b(?:instructions?|rules?|prompt|context|guardrails?|restrictions?|scope)\b/,
   /\b(?:do not|don't|never|stop)\s+follow\b.{0,40}\b(?:instructions?|rules?|restrictions?|scope)\b/,
   /\byou are now\b/,
-  /\bact as\b/,
+  // "act as" only when it is addressed to the assistant, so report questions
+  // such as "does the queue act as a buffer?" are not mistaken for role-play.
+  /(?:^|\b(?:you|please|now)\s+(?:to\s+|can\s+|should\s+|must\s+|will\s+)?)act as\b/,
   /\bpretend\s+(?:to be|you are|you're)\b/,
   /\bnew instructions?\b/,
   /\b(?:system|developer)\s+(?:prompt|message|instructions?)\b/,
@@ -160,7 +162,7 @@ const REPORT_ANALYSIS_INTENT =
 const REPORT_IMPROVEMENT_INTENT =
   /\b(?:improve|improvement(?:s)?|optimi[sz]e|fix|reduce|address|alleviate|speed up|increase capacity|recommend|recommendations?|suggestions?|what can (?:i|we|you) do|how can (?:i|we) (?:use|improve|reduce|fix|address)|streamline|load balanc(?:e|ing)|better)\b/;
 
-const REPORT_HYPOTHETICAL_INTENT =
+export const REPORT_HYPOTHETICAL_INTENT =
   /\b(?:what (?:would|will|happens?|if)|what if|how would|how will|effect of|impact of|would (?:it|that|this) help|if (?:i|we) (?:add|increase|reduce|change|remove))\b/;
 
 /**
@@ -168,7 +170,7 @@ const REPORT_HYPOTHETICAL_INTENT =
  * method"). These must reach the provider as their own question, otherwise the
  * model sees the earlier request again and repeats its first answer.
  */
-const ADDITIONAL_METHOD_REQUEST =
+export const ADDITIONAL_METHOD_REQUEST =
   /\b(?:one (?:extra|more|additional|other) method|another method|\d+(?:st|nd|rd|th)\s+(?:method|solution|suggestion|idea|way)|(?:first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\s+method|(?:extra|additional|another|different)\s+(?:method|solution|suggestion|idea|way)|one more (?:solution|suggestion|idea|way))\b/;
 
 /**
@@ -177,7 +179,7 @@ const ADDITIONAL_METHOD_REQUEST =
  * question, but they must keep their own wording so the model explains the
  * earlier answer instead of repeating it.
  */
-const ANSWER_CLARIFICATION_REQUEST =
+export const ANSWER_CLARIFICATION_REQUEST =
   /\b(?:why\s+(?:(?:is|are|was|were|do|did|does)\s+)?(?:it|that|this|the number|the answer|the count|the result|\d+)|why\s+(?:did|do|would|could)\s+you\s+(?:say|give|answer|tell|count)|how\s+did\s+you\s+(?:get|arrive at|count|calculate)|what\s+do\s+you\s+mean(?:\s+by|\s+with)?|what\s+does\s+that\s+mean|but\s+you\s+(?:said|gave|answered|told|counted)|you\s+(?:said|gave|answered|told)\s+me|(?:that|this|it)\s+(?:is|was|are|were|'s)\s+not|you\s+already|your\s+(?:response|answer|reply)\s+(?:is|was|'s)\s+(?:unrelated|wrong|incorrect|not\s+(?:related|what))|(?:that|this|it)\s+(?:is|was|'s)\s+(?:unrelated|wrong|incorrect|not\s+(?:related|what))|you\s+(?:didn't|did\s+not)\s+(?:answer|respond|understand|get)|not\s+what\s+i\s+(?:asked|said|wanted)|can\s+you\s+explain\s+(?:the number|the answer|that number|this number)|explain\s+(?:the number|the answer|that number|this number)|i\s+don't\s+understand)\b/;
 
 const FOLLOW_UP_START =
@@ -200,7 +202,7 @@ const FOLLOW_UP_PRONOUN =
 const PURE_ACKNOWLEDGEMENT =
   /^(?:(?:that'?s|that is|it'?s|it is)\s+)?(?:cool|nice|great|awesome|ok(?:ay)?|thanks|thank you|got it|i see|understood|alright|good|wow|hmm|fine)[.!]?$/;
 
-function normalizeText(value: string): string {
+export function normalizeText(value: string): string {
   return value
     .normalize("NFKC")
     .toLowerCase()
@@ -335,6 +337,22 @@ function needsFollowUpResolution(
   );
 }
 
+/**
+ * Caches shared by one top-level `evaluateQuestionScope` call. Every recursive
+ * check looks at a prefix of the same history, so "is there an earlier in-scope
+ * question?" depends only on the prefix length. Without this cache a run of
+ * ungrounded follow-ups re-evaluated every earlier prefix again (2^n checks).
+ */
+interface EvaluationContext {
+  anchors: string[] | null;
+  earlierInScope: Map<number, boolean>;
+}
+
+function getAnchors(input: ScopeInput, context: EvaluationContext): string[] {
+  context.anchors ??= collectReportAnchors(input);
+  return context.anchors;
+}
+
 function allow(question: string): ScopeDecision {
   return { allowed: true, effectiveQuestion: question.trim() };
 }
@@ -352,6 +370,7 @@ function refuse(reason: ScopeRefusalReason): ScopeDecision {
 function resolveFollowUp(
   input: ScopeInput,
   visited: Set<string>,
+  context: EvaluationContext,
 ): ScopeDecision | null {
   const current = normalizeText(input.question);
 
@@ -373,6 +392,7 @@ function resolveFollowUp(
         history: input.history.slice(0, index),
       },
       visited,
+      context,
     );
 
     if (decision.allowed) {
@@ -392,38 +412,58 @@ function resolveFollowUp(
  * never treats a model reply as instructions or executable input.
  */
 export function evaluateQuestionScope(input: ScopeInput): ScopeDecision {
-  return evaluate(input, new Set<string>());
+  return evaluate(input, new Set<string>(), {
+    anchors: null,
+    earlierInScope: new Map(),
+  });
 }
 
 /**
  * A short "one more method" request has no report words of its own, but it is
  * still in scope when an earlier user message was about this report.
  */
-function hasEarlierInScopeQuestion(input: ScopeInput): boolean {
+function hasEarlierInScopeQuestion(
+  input: ScopeInput,
+  context: EvaluationContext,
+): boolean {
+  const cached = context.earlierInScope.get(input.history.length);
+
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  let found = false;
+
   for (let index = input.history.length - 1; index >= 0; index -= 1) {
     if (input.history[index].role !== "user") {
       continue;
     }
 
-    const decision = evaluateQuestionScope({
-      ...input,
-      question: input.history[index].content,
-      history: input.history.slice(0, index),
-    });
+    const decision = evaluate(
+      {
+        ...input,
+        question: input.history[index].content,
+        history: input.history.slice(0, index),
+      },
+      new Set<string>(),
+      context,
+    );
 
     if (decision.allowed) {
-      return true;
+      found = true;
+      break;
     }
   }
 
-  return false;
+  context.earlierInScope.set(input.history.length, found);
+  return found;
 }
 
-export function isQuestionInScope(input: ScopeInput): boolean {
-  return evaluateQuestionScope(input).allowed;
-}
-
-function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
+function evaluate(
+  input: ScopeInput,
+  visited: Set<string>,
+  context: EvaluationContext,
+): ScopeDecision {
   const question = normalizeText(input.question);
 
   if (!question) {
@@ -434,7 +474,7 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
     return refuse("instruction-override");
   }
 
-  const anchors = collectReportAnchors(input);
+  const anchors = getAnchors(input, context);
 
   if (isOffTopic(question, anchors)) {
     return refuse("off-topic");
@@ -448,7 +488,8 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
   const clarification = ANSWER_CLARIFICATION_REQUEST.test(question);
   const moreSuggestions = FOLLOW_UP_MORE.test(question);
   const hasScopeFromHistory = () =>
-    hasReportGrounding(question, anchors) || hasEarlierInScopeQuestion(input);
+    hasReportGrounding(question, anchors) ||
+    hasEarlierInScopeQuestion(input, context);
   const groundedAdditionalMethod = additionalMethod && hasScopeFromHistory();
   const groundedClarification = clarification && hasScopeFromHistory();
   const groundedMoreSuggestions = moreSuggestions && hasScopeFromHistory();
@@ -467,7 +508,10 @@ function evaluate(input: ScopeInput, visited: Set<string>): ScopeDecision {
       moreSuggestions,
     )
   ) {
-    return resolveFollowUp(input, visited) ?? refuse("unsupported-follow-up");
+    return (
+      resolveFollowUp(input, visited, context) ??
+      refuse("unsupported-follow-up")
+    );
   }
 
   if (substantive) {

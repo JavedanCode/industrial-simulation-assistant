@@ -200,6 +200,12 @@ async function generateConversationReply(
         throw error;
       }
 
+      // Unexpected failures are hidden from the client, so keep them in the
+      // server log for debugging.
+      if (process.env.NODE_ENV !== "test") {
+        console.error("Unexpected AI provider error:", error);
+      }
+
       throw new AppError(
         502,
         "The AI provider could not generate a response.",
